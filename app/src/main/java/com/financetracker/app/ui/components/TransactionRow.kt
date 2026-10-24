@@ -87,7 +87,7 @@ fun TransactionRowItem(
         text = (if (row.type == TransactionType.EXPENSE) "-" else "+") + formatRupiah(row.amount),
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Bold,
-        color = if (row.type == TransactionType.EXPENSE) SignalNegative else SignalPositive
+        color = if (row.type == TransactionType.EXPENSE) TermText else SignalPositive
       )
     }
   }

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,7 +94,7 @@ fun DashboardScreen(
     modifier = Modifier
       .fillMaxSize()
       .background(TermBg),
-    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     item {
@@ -274,11 +275,16 @@ private fun RunningBalanceCard(
       val delta = state.netDeltaPercent
       if (balanceVisible && delta != null) {
         Spacer(modifier = Modifier.height(4.dp))
+        val deltaColor = when {
+          delta > 0 -> SignalPositive
+          delta < 0 -> SignalNegative
+          else -> TermMuted
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
             text = String.format(Locale.US, "%+.1f%%", delta),
             style = MaterialTheme.typography.bodySmall,
-            color = if (delta >= 0) SignalPositive else SignalNegative,
+            color = deltaColor,
             fontWeight = FontWeight.SemiBold
           )
           Spacer(modifier = Modifier.width(6.dp))
@@ -321,7 +327,7 @@ private fun RunningBalanceCard(
             .weight(1f)
             .clickable(onClick = onAddTransaction),
           shape = RoundedCornerShape(2.dp),
-          color = SignalPositive
+          color = TermText
         ) {
           Row(
             modifier = Modifier.padding(vertical = 8.dp),
@@ -473,7 +479,9 @@ private fun CategoryBreakdownCard(categories: List<CategorySlice>) {
             Text(
               text = String.format(Locale.US, "%.1f%%", cat.fraction * 100),
               style = MaterialTheme.typography.bodySmall,
-              color = TermMuted
+              color = TermMuted,
+              modifier = Modifier.width(48.dp),
+              textAlign = TextAlign.End
             )
           }
         }

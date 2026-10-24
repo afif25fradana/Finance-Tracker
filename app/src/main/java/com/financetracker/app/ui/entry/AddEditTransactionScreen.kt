@@ -161,7 +161,7 @@ private fun AddEditTransactionScreen(
       .fillMaxSize()
       .imePadding()
       .background(TermBg),
-    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     item {
@@ -472,7 +472,7 @@ private fun AddEditTransactionScreen(
             .weight(1.5f)
             .clickable { onSave() },
           shape = RoundedCornerShape(2.dp),
-          color = SignalPositive
+          color = TermText
         ) {
           Text(
             text = "Save",

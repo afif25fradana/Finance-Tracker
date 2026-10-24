@@ -32,6 +32,9 @@ import com.financetracker.app.ui.theme.TermMuted
 import com.financetracker.app.ui.theme.TermPanel
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
+import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
+import java.util.Locale
+import kotlin.math.abs
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.columnModel
@@ -54,7 +57,22 @@ private val indexFormatter = CartesianValueFormatter { context, value, _ ->
   context.model.extraStore[monthLabelsKey].getOrNull(value.toInt()) ?: ""
 }
 
-private val monthAxisLabelStyle = TextStyle(color = TermMuted, fontSize = 12.sp)
+private val yAxisLabelStyle = TextStyle(color = TermMuted, fontSize = 11.sp)
+private val monthAxisLabelStyle = TextStyle(color = TermMuted, fontSize = 11.sp)
+
+private fun formatCompactAmount(value: Double): String {
+  val absVal = abs(value)
+  return when {
+    absVal >= 1_000_000_000 -> String.format(Locale.US, "%.1fB", value / 1_000_000_000.0).replace(".0B", "B")
+    absVal >= 1_000_000 -> String.format(Locale.US, "%.1fM", value / 1_000_000.0).replace(".0M", "M")
+    absVal >= 1_000 -> String.format(Locale.US, "%.0fk", value / 1_000.0)
+    else -> String.format(Locale.US, "%.0f", value)
+  }
+}
+
+private val yAxisValueFormatter = CartesianValueFormatter { _, value, _ ->
+  formatCompactAmount(value)
+}
 
 @Composable
 private fun ChartCard(
@@ -136,6 +154,10 @@ fun CashflowChart(
     CartesianChartHost(
       chart = rememberCartesianChart(
         layer,
+        startAxis = VerticalAxis.rememberStart(
+          valueFormatter = yAxisValueFormatter,
+          label = rememberAxisLabelComponent(style = yAxisLabelStyle)
+        ),
         bottomAxis = HorizontalAxis.rememberBottom(
           valueFormatter = indexFormatter,
           label = rememberAxisLabelComponent(style = monthAxisLabelStyle)
@@ -180,6 +202,10 @@ fun TrendLineChart(
     CartesianChartHost(
       chart = rememberCartesianChart(
         layer,
+        startAxis = VerticalAxis.rememberStart(
+          valueFormatter = yAxisValueFormatter,
+          label = rememberAxisLabelComponent(style = yAxisLabelStyle)
+        ),
         bottomAxis = HorizontalAxis.rememberBottom(
           valueFormatter = indexFormatter,
           label = rememberAxisLabelComponent(style = monthAxisLabelStyle)

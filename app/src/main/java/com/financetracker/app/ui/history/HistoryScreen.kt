@@ -82,7 +82,7 @@ fun HistoryScreen(
     modifier = Modifier
       .fillMaxSize()
       .background(TermBg)
-      .padding(start = 14.dp, end = 14.dp, top = 14.dp)
+      .padding(start = 16.dp, end = 16.dp, top = 16.dp)
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),

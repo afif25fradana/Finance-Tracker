@@ -57,6 +57,7 @@ import com.financetracker.app.ui.theme.TermBg
 import com.financetracker.app.ui.theme.TermMuted
 import com.financetracker.app.ui.theme.TermPanel
 import com.financetracker.app.ui.theme.TermPanelAlt
+import com.financetracker.app.ui.theme.TermText
 
 
 @Serializable object DashboardRoute
@@ -171,8 +172,8 @@ class MainActivity : ComponentActivity() {
                       },
                       colors = NavigationBarItemDefaults.colors(
                         indicatorColor = TermPanelAlt,
-                        selectedIconColor = SignalPositive,
-                        selectedTextColor = SignalPositive,
+                        selectedIconColor = TermText,
+                        selectedTextColor = TermText,
                         unselectedIconColor = TermMuted,
                         unselectedTextColor = TermMuted
                       ),

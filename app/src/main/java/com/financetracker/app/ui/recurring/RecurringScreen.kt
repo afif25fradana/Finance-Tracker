@@ -169,7 +169,7 @@ private fun RecurringScreen(
     modifier = Modifier
       .fillMaxSize()
       .background(TermBg),
-    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
     item {
@@ -196,7 +196,7 @@ private fun RecurringScreen(
         }
         Surface(
           shape = RoundedCornerShape(2.dp),
-          color = SignalPositive,
+          color = TermText,
           modifier = Modifier.clickable { adding = true }
         ) {
           Row(
