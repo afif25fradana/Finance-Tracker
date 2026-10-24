@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -204,18 +205,24 @@ fun DashboardScreen(
 
 @Composable
 private fun HeaderChip(text: String, onClick: () -> Unit) {
-  Surface(
-    shape = RoundedCornerShape(2.dp),
-    color = TermPanel,
-    border = BorderStroke(1.dp, TermBorder),
-    modifier = Modifier.clickable(onClick = onClick)
+  Box(
+    modifier = Modifier
+      .minimumInteractiveComponentSize()
+      .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center
   ) {
-    Text(
-      text = text,
-      style = MaterialTheme.typography.labelSmall,
-      color = TermMuted,
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-    )
+    Surface(
+      shape = RoundedCornerShape(2.dp),
+      color = TermPanel,
+      border = BorderStroke(1.dp, TermBorder)
+    ) {
+      Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = TermMuted,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+      )
+    }
   }
 }
 

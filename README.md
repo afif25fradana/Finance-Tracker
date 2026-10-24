@@ -132,7 +132,7 @@ cd Finance-Tracker
 
 - **Presentation**: Single-activity architecture with Jetpack Compose (Material 3), unidirectional data flow (UDF), and type-safe Navigation Compose routes (`@Serializable`).
 - **Persistence**: Jetpack Room SQLite database with Kotlin Coroutines `Flow` queries and atomic foreign-key constraints.
-- **Reminders**: Inexact `AlarmManager` scheduling with a `BroadcastReceiver` that reschedules alarms on `BOOT_COMPLETED`.
+- **Reminders**: Inexact `AlarmManager` scheduling with a `BroadcastReceiver` that reschedules alarms on `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`.
 - **Defensive Safeguards**:
   - Manifest omits `android.permission.INTERNET`, ensuring Android OS prevents socket creation.
   - CSV exports sanitize leading formula triggers (`=`, `+`, `-`, `@`, `\t`) with a single-quote prefix to mitigate spreadsheet injection.

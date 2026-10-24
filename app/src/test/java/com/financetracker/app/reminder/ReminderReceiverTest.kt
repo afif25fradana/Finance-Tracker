@@ -61,6 +61,29 @@ class ReminderReceiverTest {
   }
 
   @Test
+  fun onReceive_myPackageReplaced_reschedulesAllRecurringItemsFromDatabase() = runTest(testDispatcher) {
+    val catId = db.categoryDao().insert(
+      Category(name = "Bills", type = TransactionType.EXPENSE, color = 0xFF112233, icon = "receipt", isDefault = true)
+    )
+    val itemId = db.recurringItemDao().insert(
+      RecurringItem(categoryId = catId, amount = 150_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20000L)
+    )
+
+    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+    receiver.lastJob?.join()
+
+    val scheduled = shadowAlarmManager.scheduledAlarms
+    assertEquals(1, scheduled.size)
+    val alarm = scheduled.first()
+    assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
+    assertTrue(alarm.isAllowWhileIdle)
+    val shadowPi = Shadows.shadowOf(alarm.operation)
+    assertEquals(ReminderScheduler.ACTION_FIRE, shadowPi.savedIntent.action)
+    assertEquals(itemId, shadowPi.savedIntent.getLongExtra(ReminderScheduler.EXTRA_ITEM_ID, -1L))
+  }
+
+  @Test
   fun onReceive_bootCompleted_reschedulesAllRecurringItemsFromDatabase() = runTest(testDispatcher) {
     val catId = db.categoryDao().insert(
       Category(name = "Bills", type = TransactionType.EXPENSE, color = 0xFF112233, icon = "receipt", isDefault = true)

@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -186,24 +187,30 @@ private fun AddEditTransactionScreen(
           )
         }
         if (state.isEditing) {
-          Surface(
-            shape = RoundedCornerShape(2.dp),
-            color = TermPanel,
-            border = BorderStroke(1.dp, SignalNegative),
-            modifier = Modifier.clickable { showDeleteConfirm = true }
+          Box(
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .clickable { showDeleteConfirm = true },
+            contentAlignment = Alignment.Center
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-              verticalAlignment = Alignment.CenterVertically
+            Surface(
+              shape = RoundedCornerShape(2.dp),
+              color = TermPanel,
+              border = BorderStroke(1.dp, SignalNegative)
             ) {
-              Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = null,
-                tint = SignalNegative,
-                modifier = Modifier.size(12.dp)
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("Delete", style = MaterialTheme.typography.labelSmall, color = SignalNegative)
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Delete,
+                  contentDescription = "Delete transaction",
+                  tint = SignalNegative,
+                  modifier = Modifier.size(12.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Delete", style = MaterialTheme.typography.labelSmall, color = SignalNegative)
+              }
             }
           }
         }
@@ -290,18 +297,24 @@ private fun AddEditTransactionScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)
           ) {
             QUICK_ADD_AMOUNTS.forEach { amount ->
-              Surface(
-                shape = RoundedCornerShape(2.dp),
-                color = TermBg,
-                border = BorderStroke(1.dp, TermBorder),
-                modifier = Modifier.clickable { onQuickAdd(amount) }
+              Box(
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .clickable { onQuickAdd(amount) },
+                contentAlignment = Alignment.Center
               ) {
-                Text(
-                  text = "+" + formatRupiah(amount),
-                  style = MaterialTheme.typography.labelSmall,
-                  color = TermMuted,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
+                Surface(
+                  shape = RoundedCornerShape(2.dp),
+                  color = TermBg,
+                  border = BorderStroke(1.dp, TermBorder)
+                ) {
+                  Text(
+                    text = "+" + formatRupiah(amount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TermMuted,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                  )
+                }
               }
             }
           }

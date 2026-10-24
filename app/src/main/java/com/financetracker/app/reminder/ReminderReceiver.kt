@@ -53,7 +53,8 @@ class ReminderReceiver @JvmOverloads constructor(
         }
       }
 
-      Intent.ACTION_BOOT_COMPLETED -> {
+      Intent.ACTION_BOOT_COMPLETED,
+      Intent.ACTION_MY_PACKAGE_REPLACED -> {
         val pendingResult = goAsync()
         lastJob = receiverScope.launch {
           try {
@@ -64,7 +65,7 @@ class ReminderReceiver @JvmOverloads constructor(
           } catch (e: CancellationException) {
             throw e
           } catch (e: Throwable) {
-            Log.e("ReminderReceiver", "Error processing boot completed", e)
+            Log.e("ReminderReceiver", "Error processing reschedule intent", e)
           } finally {
             pendingResult?.finish()
           }

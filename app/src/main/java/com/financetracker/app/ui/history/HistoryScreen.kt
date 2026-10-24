@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -165,19 +166,25 @@ fun HistoryScreen(
       )
       chips.forEach { (label, filter, color) ->
         val selected = state.typeFilter == filter
-        Surface(
-          shape = RoundedCornerShape(2.dp),
-          color = if (selected) TermPanelAlt else TermPanel,
-          border = BorderStroke(1.dp, if (selected) color else TermBorder),
-          modifier = Modifier.clickable { viewModel.onTypeFilterChange(filter) }
+        Box(
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clickable { viewModel.onTypeFilterChange(filter) },
+          contentAlignment = Alignment.Center
         ) {
-          Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) color else TermMuted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-          )
+          Surface(
+            shape = RoundedCornerShape(2.dp),
+            color = if (selected) TermPanelAlt else TermPanel,
+            border = BorderStroke(1.dp, if (selected) color else TermBorder)
+          ) {
+            Text(
+              text = label,
+              style = MaterialTheme.typography.labelSmall,
+              color = if (selected) color else TermMuted,
+              textAlign = TextAlign.Center,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+          }
         }
       }
     }

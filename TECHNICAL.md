@@ -182,10 +182,11 @@ Backups are exported as UTF-8 encoded JSON with schema version `1`:
 ```json
 {
   "schemaVersion": 1,
-  "exportedAt": "2026-10-01T10:00:00Z",
+  "appVersion": "1.1.0",
   "currency": "IDR",
+  "createdAt": "2026-10-01T10:00:00Z",
   "categories": [
-    { "id": 1, "name": "Food & Dining", "type": "EXPENSE", "color": 4294198070, "icon": "restaurant" }
+    { "id": 1, "name": "Food & Dining", "type": "EXPENSE", "color": 4294198070, "icon": "restaurant", "isDefault": true }
   ],
   "transactions": [
     { "id": 1, "amount": 25000, "type": "EXPENSE", "categoryId": 1, "date": 20728, "note": "Lunch" }
