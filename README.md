@@ -3,16 +3,27 @@
 [![Tests](https://github.com/afif25fradana/Finance-Tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/afif25fradana/Finance-Tracker/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Finance Tracker is a private, offline-first personal finance app for Android built with Jetpack Compose and Room. It tracks daily income, expenses, and recurring bills in whole Indonesian Rupiah without requiring account registration, internet permissions, or cloud data synchronization.
+Finance Tracker is an offline-first personal finance app for Android built with Jetpack Compose and Room. It tracks daily income, expenses, and recurring bills in whole Indonesian Rupiah without requiring account registration, internet permissions, or cloud data synchronization.
+
+## Why It Exists
+
+Most personal finance apps require account sign-ups, sync sensitive financial transactions to third-party clouds, bundle telemetry, or mishandle Indonesian Rupiah by imposing irrelevant fractional decimal cents.
+
+Finance Tracker was built for personal daily bookkeeping to solve three specific needs:
+- **Strict Data Privacy**: All financial records stay on-device in a local SQLite database. The Android manifest deliberately omits `android.permission.INTERNET`, ensuring no remote network sockets can be opened by the app.
+- **Rupiah Precision**: Ledger calculations use 64-bit integers (`Long`) to eliminate floating-point rounding errors on large monetary sums.
+- **Quick Manual Entry**: Fast transaction capture with Rupiah preset chips (+Rp10.000 to +Rp500.000) and customizable categories, without automated bank scraping or background sync overhead.
+
+It is an indie tool built for individual daily use, not an enterprise accounting system or multi-currency platform.
 
 ## Features
 
-- **Offline-First Privacy**: The application manifest omits `android.permission.INTERNET`. All financial records remain strictly on-device in a local SQLite database with zero ads, trackers, or remote telemetry.
-- **Rupiah Monetary Precision**: Ledger amounts are calculated and stored as whole 64-bit integers (`Long`) with zero floating-point accumulation errors.
-- **Quick Transaction Capture**: Fast entry interface with Rupiah preset chips (+Rp10.000 to +Rp500.000) and custom transaction notes.
-- **Visual Analytics**: Interactive 5-month cashflow bars, monthly income vs. expense summaries, and category breakdowns powered by Vico.
-- **Bill Reminders**: Scheduled notifications at 09:00 local time on due dates to prompt manual entry; the app never logs transactions automatically.
-- **Data Portability**: Date-range CSV and JSON exports protected against spreadsheet formula injection, alongside atomic single-file backup and restore.
+- **Offline-Only Storage**: Local Room SQLite database with zero ads, analytics trackers, or network permissions.
+- **Rupiah Ledger Math**: Stored and calculated as 64-bit whole integers (`Long`) without decimal division.
+- **Fast Entry**: Pre-configured quick-add chips (+Rp10.000, +Rp25.000, +Rp50.000, +Rp100.000, +Rp500.000) with custom notes.
+- **Cashflow Insights**: 5-month cashflow bars, monthly totals, and category spending distributions powered by Vico.
+- **Bill Reminders**: Scheduled notifications at 09:00 local time via `AlarmManager` prompting manual entry on due dates. The app never auto-logs transactions.
+- **Data Portability**: Date-filtered CSV and JSON exports with formula sanitization, alongside validated single-file JSON backup and restore.
 
 ## Screenshots
 
@@ -85,6 +96,7 @@ sha256sum FinanceTracker-v1.1.0.apk
 ## Quick Start (Developers)
 
 ### Prerequisites
+
 - **JDK**: Java Development Kit 21 or higher (bundled Android Studio JBR supported).
 - **Android SDK**: `compileSdk 36`, `minSdk 26`, `targetSdk 36`.
 
@@ -93,9 +105,9 @@ sha256sum FinanceTracker-v1.1.0.apk
 ```bash
 # Clone the repository
 git clone https://github.com/afif25fradana/Finance-Tracker.git
-cd Finance-Tracker/Finance-Track
+cd Finance-Tracker
 
-# Run unit and in-memory DAO test suite (144 tests)
+# Run unit test suite
 ./gradlew :app:testDebugUnitTest       # macOS / Linux
 .\gradlew.bat :app:testDebugUnitTest   # Windows (PowerShell)
 
@@ -106,23 +118,34 @@ cd Finance-Tracker/Finance-Track
 
 ## Verified Commands
 
-| Task | Command | Description |
-| :--- | :--- | :--- |
-| **Unit Tests** | `.\gradlew.bat :app:testDebugUnitTest` | Runs all 144 unit tests across 22 suites (Robolectric + Turbine) |
-| **Debug Build** | `.\gradlew.bat :app:assembleDebug` | Builds debug APK to `app/build/outputs/apk/debug/app-debug.apk` |
-| **Static Analysis** | `.\gradlew.bat :app:lintDebug` | Runs Android Lint (maintains a 0-error gate) |
-| **Connected Tests** | `.\gradlew.bat :app:connectedDebugAndroidTest` | Runs on-device Compose UI instrumentation tests |
-| **Install Debug** | `.\gradlew.bat :app:installDebug` | Deploys debug APK to connected device or active emulator |
+| Task | Windows (PowerShell) | macOS / Linux | Description |
+| :--- | :--- | :--- | :--- |
+| **Unit Tests** | `.\gradlew.bat :app:testDebugUnitTest` | `./gradlew :app:testDebugUnitTest` | Runs unit test suite (Robolectric + Coroutines Test) |
+| **Debug Build** | `.\gradlew.bat :app:assembleDebug` | `./gradlew :app:assembleDebug` | Outputs debug APK to `app/build/outputs/apk/debug/app-debug.apk` |
+| **Static Analysis** | `.\gradlew.bat :app:lintDebug` | `./gradlew :app:lintDebug` | Runs Android Lint checks against code and resources |
+| **Connected Tests** | `.\gradlew.bat :app:connectedDebugAndroidTest` | `./gradlew :app:connectedDebugAndroidTest` | Runs on-device Compose UI instrumentation tests |
+| **Install Debug** | `.\gradlew.bat :app:installDebug` | `./gradlew :app:installDebug` | Deploys debug build to connected device or emulator |
 
-## Architecture Overview
+## Scope & Architecture
 
-Finance Tracker follows a single-activity architecture built with Android Jetpack libraries:
-- **Presentation**: Jetpack Compose (Material 3) with unidirectional data flow (UDF) and type-safe Navigation Compose routes (`@Serializable`).
-- **Persistence**: Android Jetpack Room with Kotlin Coroutine `Flow` queries and atomic foreign-key transactions.
-- **Reminders**: Inexact `AlarmManager` scheduling at 09:00 daytime with a `BroadcastReceiver` restoring alarms on `BOOT_COMPLETED`.
-- **Integrity**: CSV formula injection protection (`'`) and centralized input length caps (`Format.kt`).
+### What Is Included
 
-For comprehensive architecture diagrams, database schemas, and toolchain configurations, see [TECHNICAL.md](TECHNICAL.md).
+- **Presentation**: Single-activity architecture with Jetpack Compose (Material 3), unidirectional data flow (UDF), and type-safe Navigation Compose routes (`@Serializable`).
+- **Persistence**: Jetpack Room SQLite database with Kotlin Coroutines `Flow` queries and atomic foreign-key constraints.
+- **Reminders**: Inexact `AlarmManager` scheduling with a `BroadcastReceiver` that reschedules alarms on `BOOT_COMPLETED`.
+- **Defensive Safeguards**:
+  - Manifest omits `android.permission.INTERNET`, ensuring Android OS prevents socket creation.
+  - CSV exports sanitize leading formula triggers (`=`, `+`, `-`, `@`, `\t`) with a single-quote prefix to mitigate spreadsheet injection.
+  - Backup importer validates schema version, ID uniqueness, positive amounts, valid epoch dates, and string length caps (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`) prior to database insertion.
+
+### What Is Intentionally Omitted
+
+- **Zero Cloud Infrastructure**: No remote servers, user auth, cloud synchronization, or telemetry collection.
+- **Single Currency (IDR)**: Monetary amounts are whole Indonesian Rupiah only; multi-currency conversions and decimal subdivisions are out of scope.
+- **Manual Bookkeeping**: No automated bank account scraping or background transaction parsing.
+- **Single-User Scope**: Local device storage without multi-tenant or multi-account user partitioning.
+
+For detailed architecture diagrams, Room entity relationships, and JSON backup schema specifications, see [TECHNICAL.md](TECHNICAL.md).
 
 ## Usage Notes
 
