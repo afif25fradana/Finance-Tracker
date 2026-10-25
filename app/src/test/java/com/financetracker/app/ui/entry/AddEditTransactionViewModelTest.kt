@@ -2,7 +2,11 @@ package com.financetracker.app.ui.entry
 
 import com.financetracker.app.data.dao.CategoryDao
 import com.financetracker.app.data.dao.CategoryRefCount
+import com.financetracker.app.data.dao.DebtDao
 import com.financetracker.app.data.dao.TransactionDao
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.dao.TransactionExport
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.Transaction
@@ -38,10 +42,31 @@ class AddEditTransactionViewModelTest {
     override suspend fun delete(category: Category) {}
     override fun transactionCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override fun recurringCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
+    override fun debtCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override suspend fun reassignTransactions(oldId: Long, newId: Long) {}
     override suspend fun reassignRecurring(oldId: Long, newId: Long) {}
+    override suspend fun reassignDebt(oldId: Long, newId: Long) {}
     override suspend fun deleteById(id: Long) {}
   }
+
+  private open class FakeDebtDao : DebtDao() {
+    val insertedDebts = mutableListOf<DebtItem>()
+    val debtsFlow = MutableStateFlow<List<DebtItem>>(emptyList())
+
+    override fun getUnpaid(): Flow<List<DebtItem>> = debtsFlow
+    override fun getAll(): Flow<List<DebtItem>> = debtsFlow
+    override suspend fun getByIdOnce(id: Long): DebtItem? = insertedDebts.find { it.id == id }
+    override suspend fun insert(item: DebtItem): Long {
+      insertedDebts.add(item)
+      return if (item.id != 0L) item.id else insertedDebts.size.toLong()
+    }
+    override suspend fun insertTransaction(tx: Transaction): Long = tx.id
+    override suspend fun update(item: DebtItem) {}
+    override suspend fun delete(item: DebtItem) {}
+    override suspend fun reassignCategory(oldCategoryId: Long, newCategoryId: Long): Int = 0
+    override suspend fun countByCategoryId(categoryId: Long): Int = 0
+  }
+
 
   private open class FakeTransactionDao : TransactionDao {
     val continuousFlow = MutableSharedFlow<Transaction?>(replay = 1)
@@ -53,7 +78,11 @@ class AddEditTransactionViewModelTest {
 
     override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> = emptyList()
 
-    override suspend fun insert(transaction: Transaction): Long = transaction.id
+    val insertedTransactions = mutableListOf<Transaction>()
+    override suspend fun insert(transaction: Transaction): Long {
+      insertedTransactions.add(transaction)
+      return transaction.id
+    }
 
     override suspend fun update(transaction: Transaction) {
       currentTransaction = transaction
@@ -62,6 +91,9 @@ class AddEditTransactionViewModelTest {
 
     override suspend fun deleteById(id: Long) {}
   }
+
+
+
 
   @Before
   fun setUp() {
@@ -212,5 +244,87 @@ class AddEditTransactionViewModelTest {
 
     assertEquals("Failed to delete transaction", viewModel.uiState.value.error)
     assertFalse(viewModel.deleted.value)
+  }
+  @Test
+  fun save_inPaylaterExpenseMode_insertsIntoDebtDaoAndNotTransactionDao() = runTest(testDispatcher) {
+    val fakeTxDao = FakeTransactionDao()
+    val fakeCatDao = FakeCategoryDao().apply {
+      categoriesFlow.value = listOf(
+        Category(id = 1L, name = "Gadgets", type = TransactionType.EXPENSE, color = 1L, icon = "devices")
+      )
+    }
+    val fakeDebtDao = FakeDebtDao()
+
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = fakeTxDao,
+      categoryDao = fakeCatDao,
+      debtDao = fakeDebtDao
+    )
+    advanceUntilIdle()
+
+    viewModel.onTypeSelected(TransactionType.EXPENSE)
+    viewModel.onPaymentMethodChange(PaymentMethod.PAYLATER)
+    viewModel.onAmountChange("300000")
+    viewModel.onProviderChange("SPaylater")
+    viewModel.onCategorySelected(1L)
+    viewModel.onNoteChange("Monthly gadget purchase")
+    viewModel.onDueDateSelected(20500L)
+
+    viewModel.save()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.saved.value)
+    assertEquals(0, fakeTxDao.insertedTransactions.size)
+    assertEquals(1, fakeDebtDao.insertedDebts.size)
+
+    val savedDebt = fakeDebtDao.insertedDebts.single()
+    assertEquals(300_000L, savedDebt.amount)
+    assertEquals(DebtType.BORROWED, savedDebt.type)
+    assertEquals(DebtStatus.UNPAID, savedDebt.status)
+    assertEquals(1L, savedDebt.categoryId)
+    assertEquals("SPaylater", savedDebt.provider)
+    assertEquals("Monthly gadget purchase", savedDebt.note)
+    assertEquals(20500L, savedDebt.dueDate)
+  }
+
+  @Test
+  fun save_inTalanganIncomeMode_insertsIntoDebtDaoAndNotTransactionDao() = runTest(testDispatcher) {
+    val fakeTxDao = FakeTransactionDao()
+    val fakeCatDao = FakeCategoryDao().apply {
+      categoriesFlow.value = listOf(
+        Category(id = 2L, name = "Reimbursement", type = TransactionType.INCOME, color = 2L, icon = "payments")
+      )
+    }
+    val fakeDebtDao = FakeDebtDao()
+
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = fakeTxDao,
+      categoryDao = fakeCatDao,
+      debtDao = fakeDebtDao
+    )
+    advanceUntilIdle()
+
+    viewModel.onTypeSelected(TransactionType.INCOME)
+    viewModel.onPaymentMethodChange(PaymentMethod.PAYLATER)
+    viewModel.onAmountChange("75000")
+    viewModel.onProviderChange("Budi")
+    viewModel.onCategorySelected(2L)
+    viewModel.onNoteChange("Lunch share")
+    viewModel.onDueDateSelected(20100L)
+
+    viewModel.save()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.saved.value)
+    assertEquals(0, fakeTxDao.insertedTransactions.size)
+    assertEquals(1, fakeDebtDao.insertedDebts.size)
+
+    val savedDebt = fakeDebtDao.insertedDebts.single()
+    assertEquals(75_000L, savedDebt.amount)
+    assertEquals(DebtType.LENT, savedDebt.type)
+    assertEquals(DebtStatus.UNPAID, savedDebt.status)
+    assertEquals(2L, savedDebt.categoryId)
+    assertEquals("Budi", savedDebt.provider)
+    assertEquals("Lunch share", savedDebt.note)
   }
 }

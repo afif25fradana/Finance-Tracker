@@ -19,9 +19,10 @@ import com.financetracker.app.ui.components.MAX_CATEGORY_NAME_LENGTH
 data class CategoryRow(
   val category: Category,
   val transactionCount: Int,
-  val recurringCount: Int
+  val recurringCount: Int,
+  val debtCount: Int = 0
 ) {
-  val totalReferences: Int get() = transactionCount + recurringCount
+  val totalReferences: Int get() = transactionCount + recurringCount + debtCount
   val isDefault: Boolean get() = category.isDefault
 }
 
@@ -42,15 +43,18 @@ class CategoriesViewModel(
       categoryDao.getAll(),
       categoryDao.transactionCounts(),
       categoryDao.recurringCounts(),
+      categoryDao.debtCounts(),
       _errorMessage
-    ) { categories, txCounts, recurringCounts, error ->
+    ) { categories, txCounts, recurringCounts, debtCounts, error ->
       val txByCategory = txCounts.associate { it.categoryId to it.refCount }
       val recurringByCategory = recurringCounts.associate { it.categoryId to it.refCount }
+      val debtByCategory = debtCounts.associate { it.categoryId to it.refCount }
       val rows = categories.map { cat ->
         CategoryRow(
           category = cat,
           transactionCount = txByCategory[cat.id] ?: 0,
-          recurringCount = recurringByCategory[cat.id] ?: 0
+          recurringCount = recurringByCategory[cat.id] ?: 0,
+          debtCount = debtByCategory[cat.id] ?: 0
         )
       }
       CategoriesUiState(

@@ -19,6 +19,7 @@ private val backupJson = Json {
   ignoreUnknownKeys = false
   isLenient = false
   coerceInputValues = false
+  encodeDefaults = true
 }
 
 private val PATH_PATTERN = Regex("""at path: (\S+)""")
@@ -31,7 +32,8 @@ object BackupCodec {
     createdAt: String,
     categories: List<BackupCategory>,
     transactions: List<BackupTransaction>,
-    recurringItems: List<BackupRecurringItem>
+    recurringItems: List<BackupRecurringItem>,
+    debtItems: List<BackupDebtItem> = emptyList()
   ): String = backupJson.encodeToString(
     BackupFile(
       schemaVersion = BACKUP_SCHEMA_VERSION,
@@ -40,7 +42,8 @@ object BackupCodec {
       createdAt = createdAt,
       categories = categories,
       transactions = transactions,
-      recurringItems = recurringItems
+      recurringItems = recurringItems,
+      debtItems = debtItems
     )
   )
 
@@ -87,6 +90,7 @@ private fun checkIntegerTypes(root: JsonObject): BackupResult.Invalid? {
   checkAll("categories", listOf("id", "color"))?.let { return it }
   checkAll("transactions", listOf("id", "amount", "categoryId", "date"))?.let { return it }
   checkAll("recurringItems", listOf("id", "categoryId", "amount", "nextDueDate"))?.let { return it }
+  checkAll("debtItems", listOf("id", "amount", "categoryId", "dueDate"))?.let { return it }
   return null
 }
 

@@ -6,6 +6,7 @@ import androidx.room.Query
 // Aliased to prevent KSP compiler collision between Room's @Transaction annotation and Transaction entity.
 import androidx.room.Transaction as RoomTransaction
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
 
@@ -20,11 +21,17 @@ abstract class BackupDao {
   @Query("SELECT * FROM recurring_items ORDER BY id ASC")
   abstract suspend fun getAllRecurringOnce(): List<RecurringItem>
 
+  @Query("SELECT * FROM debt_items ORDER BY id ASC")
+  abstract suspend fun getAllDebtItemsOnce(): List<DebtItem>
+
   @Query("DELETE FROM transactions")
   abstract suspend fun clearTransactions()
 
   @Query("DELETE FROM recurring_items")
   abstract suspend fun clearRecurring()
+
+  @Query("DELETE FROM debt_items")
+  abstract suspend fun clearDebtItems()
 
   @Query("DELETE FROM categories")
   abstract suspend fun clearCategories()
@@ -38,18 +45,24 @@ abstract class BackupDao {
   @Insert
   abstract suspend fun insertTransactions(items: List<Transaction>)
 
+  @Insert
+  abstract suspend fun insertDebtItems(items: List<DebtItem>)
+
   @RoomTransaction
   open suspend fun replaceAll(
     categories: List<Category>,
     recurringItems: List<RecurringItem>,
-    transactions: List<Transaction>
+    transactions: List<Transaction>,
+    debtItems: List<DebtItem> = emptyList()
   ) {
     // SQLite FK RESTRICT requires child-first deletion and parent-first insertion.
     clearTransactions()
     clearRecurring()
+    clearDebtItems()
     clearCategories()
     insertCategories(categories)
     insertRecurring(recurringItems)
     insertTransactions(transactions)
+    insertDebtItems(debtItems)
   }
 }

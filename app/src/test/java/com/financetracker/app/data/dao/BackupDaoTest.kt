@@ -4,6 +4,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import com.financetracker.app.data.AppDatabase
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtType
+import com.financetracker.app.data.entity.DebtStatus
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
@@ -61,6 +64,13 @@ class BackupDaoTest {
 
     val recurring = backupDao.getAllRecurringOnce()
     assertEquals(listOf(1L, 2L), recurring.map { it.id })
+
+    val debt1 = DebtItem(id = 1, amount = 100, type = DebtType.BORROWED, status = DebtStatus.UNPAID, categoryId = 1, provider = "Spaylater", note = "d1", dueDate = 30)
+    val debt2 = DebtItem(id = 2, amount = 200, type = DebtType.LENT, status = DebtStatus.UNPAID, categoryId = 2, provider = "Friend", note = "d2", dueDate = 60)
+    backupDao.insertDebtItems(listOf(debt2, debt1))
+
+    val debts = backupDao.getAllDebtItemsOnce()
+    assertEquals(listOf(1L, 2L), debts.map { it.id })
   }
 
   @Test
@@ -89,11 +99,13 @@ class BackupDaoTest {
     val newCat = Category(id = 20, name = "NewCat", type = TransactionType.INCOME, color = 2, icon = "new")
     val newTx = Transaction(id = 200, amount = 200, type = TransactionType.INCOME, categoryId = 20, date = 20, note = "NewTx")
     val newRec = RecurringItem(id = 2000, categoryId = 20, amount = 75, frequency = RecurringFrequency.WEEKLY, nextDueDate = 25)
+    val newDebt = DebtItem(id = 3000, amount = 150, type = DebtType.BORROWED, status = DebtStatus.UNPAID, categoryId = 20, provider = "Spaylater", note = "NewDebt", dueDate = 40)
 
     backupDao.replaceAll(
       categories = listOf(newCat),
       recurringItems = listOf(newRec),
-      transactions = listOf(newTx)
+      transactions = listOf(newTx),
+      debtItems = listOf(newDebt)
     )
 
     val currentCategories = backupDao.getAllCategoriesOnce()
@@ -104,6 +116,9 @@ class BackupDaoTest {
 
     val currentRecurring = backupDao.getAllRecurringOnce()
     assertEquals(listOf(newRec), currentRecurring)
+
+    val currentDebts = backupDao.getAllDebtItemsOnce()
+    assertEquals(listOf(newDebt), currentDebts)
   }
 
   @Test
@@ -119,11 +134,13 @@ class BackupDaoTest {
     backupDao.replaceAll(
       categories = emptyList(),
       recurringItems = emptyList(),
-      transactions = emptyList()
+      transactions = emptyList(),
+      debtItems = emptyList()
     )
 
     assertTrue(backupDao.getAllCategoriesOnce().isEmpty())
     assertTrue(backupDao.getAllTransactionsOnce().isEmpty())
     assertTrue(backupDao.getAllRecurringOnce().isEmpty())
+    assertTrue(backupDao.getAllDebtItemsOnce().isEmpty())
   }
 }

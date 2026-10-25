@@ -5,7 +5,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.CategoryDao
+import com.financetracker.app.data.dao.DebtDao
 import com.financetracker.app.data.dao.TransactionDao
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
@@ -21,10 +25,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class PaymentMethod {
+  CASH,
+  PAYLATER
+}
+
 data class EntryUiState(
   val transactionType: TransactionType = TransactionType.EXPENSE,
+  val paymentMethod: PaymentMethod = PaymentMethod.CASH,
   val amountText: String = "",
   val note: String = "",
+  val provider: String = "Paylater",
+  val dueDateEpochDay: Long = todayEpochDay() + 30,
   val selectedCategoryId: Long? = null,
   val categories: List<Category> = emptyList(),
   val dateEpochDay: Long = todayEpochDay(),
@@ -35,7 +47,8 @@ data class EntryUiState(
 class AddEditTransactionViewModel(
   private val transactionDao: TransactionDao,
   categoryDao: CategoryDao,
-  private val transactionId: Long?,
+  private val debtDao: DebtDao? = null,
+  private val transactionId: Long? = null,
   @get:VisibleForTesting
   internal val savedStateHandle: SavedStateHandle? = null
 ) : ViewModel() {
@@ -47,6 +60,9 @@ class AddEditTransactionViewModel(
     internal const val KEY_CATEGORY_ID = "add_edit_category_id"
     internal const val KEY_DATE = "add_edit_date"
     internal const val KEY_RESTORED = "add_edit_restored"
+    internal const val KEY_PAYMENT_METHOD = "add_edit_payment_method"
+    internal const val KEY_PROVIDER = "add_edit_provider"
+    internal const val KEY_DUE_DATE = "add_edit_due_date"
   }
 
   private val isRestored = savedStateHandle?.get<Boolean>(KEY_RESTORED) ?: false
@@ -55,8 +71,11 @@ class AddEditTransactionViewModel(
     if (isRestored) {
       EntryUiState(
         transactionType = savedStateHandle?.get<String>(KEY_TYPE)?.let { TransactionType.valueOf(it) } ?: TransactionType.EXPENSE,
+        paymentMethod = savedStateHandle?.get<String>(KEY_PAYMENT_METHOD)?.let { PaymentMethod.valueOf(it) } ?: PaymentMethod.CASH,
         amountText = savedStateHandle?.get<String>(KEY_AMOUNT) ?: "",
         note = savedStateHandle?.get<String>(KEY_NOTE) ?: "",
+        provider = savedStateHandle?.get<String>(KEY_PROVIDER) ?: "Paylater",
+        dueDateEpochDay = savedStateHandle?.get<Long>(KEY_DUE_DATE) ?: (todayEpochDay() + 30),
         selectedCategoryId = savedStateHandle?.get<Long>(KEY_CATEGORY_ID),
         dateEpochDay = savedStateHandle?.get<Long>(KEY_DATE) ?: todayEpochDay(),
         isEditing = transactionId != null
@@ -158,27 +177,59 @@ class AddEditTransactionViewModel(
     _uiState.update { it.copy(dateEpochDay = epochDay) }
   }
 
+  fun onPaymentMethodChange(method: PaymentMethod) {
+    savedStateHandle?.set(KEY_PAYMENT_METHOD, method.name)
+    _uiState.update { it.copy(paymentMethod = method, error = null) }
+  }
+
+  fun onProviderChange(provider: String) {
+    val capped = provider.take(MAX_NOTE_LENGTH)
+    savedStateHandle?.set(KEY_PROVIDER, capped)
+    _uiState.update { it.copy(provider = capped, error = null) }
+  }
+
+  fun onDueDateSelected(epochDay: Long) {
+    savedStateHandle?.set(KEY_DUE_DATE, epochDay)
+    _uiState.update { it.copy(dueDateEpochDay = epochDay) }
+  }
+
   fun save() {
     val state = _uiState.value
     val amount = parseAmount(state.amountText)
     when {
       amount == null || amount <= 0 -> _uiState.update { it.copy(error = "Enter an amount greater than zero") }
       state.selectedCategoryId == null -> _uiState.update { it.copy(error = "Select a category") }
+      state.paymentMethod == PaymentMethod.PAYLATER && state.provider.isBlank() ->
+        _uiState.update { it.copy(error = "Enter a provider or debtor name") }
       else -> {
         if (saving) return
         saving = true
-        val transaction = Transaction(
-          id = transactionId ?: 0,
-          amount = amount,
-          type = state.transactionType,
-          categoryId = state.selectedCategoryId,
-          date = state.dateEpochDay,
-          note = state.note.trim().take(MAX_NOTE_LENGTH)
-        )
         viewModelScope.launch {
           try {
-            if (state.isEditing) transactionDao.update(transaction)
-            else transactionDao.insert(transaction)
+            if (state.paymentMethod == PaymentMethod.PAYLATER && !state.isEditing) {
+              val debtType = if (state.transactionType == TransactionType.EXPENSE) DebtType.BORROWED else DebtType.LENT
+              val debtItem = DebtItem(
+                amount = amount,
+                type = debtType,
+                status = DebtStatus.UNPAID,
+                categoryId = state.selectedCategoryId,
+                provider = state.provider.trim().take(MAX_NOTE_LENGTH),
+                note = state.note.trim().take(MAX_NOTE_LENGTH),
+                dueDate = state.dueDateEpochDay
+              )
+              debtDao?.insert(debtItem)
+            } else {
+              val transaction = Transaction(
+                id = transactionId ?: 0,
+                amount = amount,
+                type = state.transactionType,
+                categoryId = state.selectedCategoryId,
+                date = state.dateEpochDay,
+                note = state.note.trim().take(MAX_NOTE_LENGTH)
+              )
+              if (state.isEditing) transactionDao.update(transaction)
+              else transactionDao.insert(transaction)
+            }
             _saved.value = true
           } catch (e: CancellationException) {
             throw e

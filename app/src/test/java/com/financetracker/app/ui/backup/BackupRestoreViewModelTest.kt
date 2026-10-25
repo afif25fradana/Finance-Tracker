@@ -11,6 +11,7 @@ import com.financetracker.app.backup.BackupRestorer
 import com.financetracker.app.backup.BackupTransaction
 import com.financetracker.app.data.dao.BackupDao
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
@@ -68,10 +69,12 @@ class BackupRestoreViewModelTest {
     var existingCategories = mutableListOf<Category>()
     var existingRecurring = mutableListOf<RecurringItem>()
     var existingTransactions = mutableListOf<Transaction>()
+    var existingDebtItems = mutableListOf<DebtItem>()
 
     var replacedCategories = listOf<Category>()
     var replacedRecurring = listOf<RecurringItem>()
     var replacedTransactions = listOf<Transaction>()
+    var replacedDebtItems = listOf<DebtItem>()
     var onReplaceAllHook: (suspend () -> Unit)? = null
 
     override suspend fun getAllCategoriesOnce(): List<Category> = existingCategories
@@ -80,24 +83,29 @@ class BackupRestoreViewModelTest {
       executionLog += "getAllRecurringOnce"
       return existingRecurring
     }
+    override suspend fun getAllDebtItemsOnce(): List<DebtItem> = existingDebtItems
 
     override suspend fun clearTransactions() { executionLog += "clearTransactions" }
     override suspend fun clearRecurring() { executionLog += "clearRecurring" }
+    override suspend fun clearDebtItems() { executionLog += "clearDebtItems" }
     override suspend fun clearCategories() { executionLog += "clearCategories" }
     override suspend fun insertCategories(items: List<Category>) {}
     override suspend fun insertRecurring(items: List<RecurringItem>) {}
     override suspend fun insertTransactions(items: List<Transaction>) {}
+    override suspend fun insertDebtItems(items: List<DebtItem>) {}
 
     override suspend fun replaceAll(
       categories: List<Category>,
       recurringItems: List<RecurringItem>,
-      transactions: List<Transaction>
+      transactions: List<Transaction>,
+      debtItems: List<DebtItem>
     ) {
       executionLog += "replaceAll"
       onReplaceAllHook?.invoke()
       replacedCategories = categories
       replacedRecurring = recurringItems
       replacedTransactions = transactions
+      replacedDebtItems = debtItems
     }
   }
 

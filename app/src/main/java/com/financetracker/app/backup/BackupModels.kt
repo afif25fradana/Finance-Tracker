@@ -1,13 +1,16 @@
 package com.financetracker.app.backup
 
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
 import kotlinx.serialization.Serializable
 
-const val BACKUP_SCHEMA_VERSION = 1
+const val BACKUP_SCHEMA_VERSION = 2
 const val BACKUP_CURRENCY = "IDR"
 
 sealed interface BackupResult {
@@ -23,7 +26,8 @@ data class BackupFile(
   val createdAt: String,
   val categories: List<BackupCategory>,
   val transactions: List<BackupTransaction>,
-  val recurringItems: List<BackupRecurringItem>
+  val recurringItems: List<BackupRecurringItem>,
+  val debtItems: List<BackupDebtItem> = emptyList()
 )
 
 @Serializable
@@ -55,6 +59,20 @@ data class BackupRecurringItem(
   val nextDueDate: Long
 )
 
+@Serializable
+data class BackupDebtItem(
+  val id: Long,
+  val amount: Long,
+  val type: String,
+  val status: String,
+  val categoryId: Long,
+  val provider: String,
+  val note: String,
+  val dueDate: Long,
+  val settledDate: Long? = null,
+  val settlementTxId: Long? = null
+)
+
 fun Category.toBackup(): BackupCategory = BackupCategory(id, name, type.name, color, icon, isDefault)
 
 fun Transaction.toBackup(): BackupTransaction =
@@ -62,6 +80,9 @@ fun Transaction.toBackup(): BackupTransaction =
 
 fun RecurringItem.toBackup(): BackupRecurringItem =
   BackupRecurringItem(id, categoryId, amount, frequency.name, nextDueDate)
+
+fun DebtItem.toBackup(): BackupDebtItem =
+  BackupDebtItem(id, amount, type.name, status.name, categoryId, provider, note, dueDate, settledDate, settlementTxId)
 
 fun BackupCategory.toEntity(): Category =
   Category(id, name, TransactionType.valueOf(type), color, icon, isDefault)
@@ -71,3 +92,6 @@ fun BackupTransaction.toEntity(): Transaction =
 
 fun BackupRecurringItem.toEntity(): RecurringItem =
   RecurringItem(id, categoryId, amount, RecurringFrequency.valueOf(frequency), nextDueDate)
+
+fun BackupDebtItem.toEntity(): DebtItem =
+  DebtItem(id, amount, DebtType.valueOf(type), DebtStatus.valueOf(status), categoryId, provider, note, dueDate, settledDate, settlementTxId)

@@ -53,13 +53,32 @@ class BackupCodecTest {
   fun encode_includesRequiredTopLevelFields() {
     val root = Json.parseToJsonElement(encode()).jsonObject
 
-    assertEquals(1, root["schemaVersion"]!!.jsonPrimitive.content.toInt())
+    assertEquals(2, root["schemaVersion"]!!.jsonPrimitive.content.toInt())
     assertEquals("1.0", root["appVersion"]!!.jsonPrimitive.content)
     assertEquals("IDR", root["currency"]!!.jsonPrimitive.content)
     assertEquals("2026-09-11T00:00:00Z", root["createdAt"]!!.jsonPrimitive.content)
     assertTrue(root.containsKey("categories"))
     assertTrue(root.containsKey("transactions"))
     assertTrue(root.containsKey("recurringItems"))
+    assertTrue(root.containsKey("debtItems"))
+  }
+
+  @Test
+  fun decode_v1JsonWithoutDebtItems_deserializesEmptyDebtItemsList() {
+    val v1Json = """{
+      "schemaVersion": 1,
+      "appVersion": "1.0",
+      "currency": "IDR",
+      "createdAt": "2026-09-11T00:00:00Z",
+      "categories": [],
+      "transactions": [],
+      "recurringItems": []
+    }"""
+    val result = BackupCodec.decode(v1Json)
+    assertTrue(result is BackupResult.Valid)
+    val parsed = (result as BackupResult.Valid).file
+    assertTrue(parsed.debtItems.isEmpty())
+    assertEquals(1, parsed.schemaVersion)
   }
 
   @Test

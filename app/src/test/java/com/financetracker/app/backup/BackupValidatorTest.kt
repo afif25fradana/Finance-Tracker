@@ -16,12 +16,33 @@ class BackupValidatorTest {
   private fun recurring(id: Long = 3, categoryId: Long = 1, frequency: String = "MONTHLY") =
     BackupRecurringItem(id, categoryId, 250000, frequency, 20100)
 
+  private fun debt(
+    id: Long = 1,
+    amount: Long = 150000,
+    type: String = "BORROWED",
+    status: String = "UNPAID",
+    categoryId: Long = 1,
+    provider: String = "Spaylater",
+    note: String = "Shoes",
+    dueDate: Long = 20200
+  ) = BackupDebtItem(
+    id = id,
+    amount = amount,
+    type = type,
+    status = status,
+    categoryId = categoryId,
+    provider = provider,
+    note = note,
+    dueDate = dueDate
+  )
+
   private fun file(
     schemaVersion: Int = 1,
     currency: String = "IDR",
     categories: List<BackupCategory> = listOf(category()),
     transactions: List<BackupTransaction> = listOf(transaction()),
-    recurringItems: List<BackupRecurringItem> = listOf(recurring())
+    recurringItems: List<BackupRecurringItem> = listOf(recurring()),
+    debtItems: List<BackupDebtItem> = emptyList()
   ) = BackupFile(
     schemaVersion = schemaVersion,
     appVersion = "1.0",
@@ -29,7 +50,8 @@ class BackupValidatorTest {
     createdAt = "2026-09-11T00:00:00Z",
     categories = categories,
     transactions = transactions,
-    recurringItems = recurringItems
+    recurringItems = recurringItems,
+    debtItems = debtItems
   )
 
   private fun invalid(result: BackupResult): BackupResult.Invalid {
@@ -44,9 +66,15 @@ class BackupValidatorTest {
 
   @Test
   fun validate_unknownSchemaVersion_isInvalid() {
-    val r = invalid(BackupValidator.validate(file(schemaVersion = 2)))
+    val r = invalid(BackupValidator.validate(file(schemaVersion = 99)))
 
     assertEquals("schemaVersion", r.field)
+  }
+
+  @Test
+  fun validate_supportedSchemaVersions_areValid() {
+    assertEquals(BackupResult.Valid(file(schemaVersion = 1)), BackupValidator.validate(file(schemaVersion = 1)))
+    assertEquals(BackupResult.Valid(file(schemaVersion = 2)), BackupValidator.validate(file(schemaVersion = 2)))
   }
 
   @Test
@@ -182,5 +210,34 @@ class BackupValidatorTest {
     val r = invalid(BackupValidator.validate(file(recurringItems = listOf(recurring().copy(nextDueDate = 730_501L)))))
 
     assertEquals("recurringItems[0].nextDueDate", r.field)
+  }
+  @Test
+  fun validate_debtFkMismatch_isInvalid() {
+    val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(categoryId = 99)))))
+    assertEquals("debtItems[0].categoryId", r.field)
+  }
+
+  @Test
+  fun validate_invalidDebtType_isInvalid() {
+    val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(type = "LOAN")))))
+    assertEquals("debtItems[0].type", r.field)
+  }
+
+  @Test
+  fun validate_invalidDebtStatus_isInvalid() {
+    val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(status = "PENDING")))))
+    assertEquals("debtItems[0].status", r.field)
+  }
+
+  @Test
+  fun validate_debtAmountNonPositive_isInvalid() {
+    val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(amount = 0)))))
+    assertEquals("debtItems[0].amount", r.field)
+  }
+
+  @Test
+  fun validate_debtProviderBlank_isInvalid() {
+    val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(provider = "   ")))))
+    assertEquals("debtItems[0].provider", r.field)
   }
 }

@@ -135,7 +135,7 @@ class AppDatabaseTest {
     helper.close()
 
     val migratedDb = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-      .addMigrations(AppDatabase.MIGRATION_1_2)
+      .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
       .allowMainThreadQueries()
       .build()
     db = migratedDb
@@ -219,5 +219,103 @@ class AppDatabaseTest {
       betweenPlan.none { it == "SCAN t" || it == "SCAN transactions" }
     )
   }
-}
 
+
+  @Test
+  fun migration_2_to_3_createsDebtItemsTableAndCompositeIndexes() = runTest {
+    val context: Context = RuntimeEnvironment.getApplication()
+    val dbName = "migration_2_3_test.db"
+    context.deleteDatabase(dbName)
+
+    val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+      androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+        .name(dbName)
+        .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(2) {
+          override fun onCreate(sdb: androidx.sqlite.db.SupportSQLiteDatabase) {
+            sdb.execSQL(
+              """
+              CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                type TEXT NOT NULL,
+                color INTEGER NOT NULL,
+                icon TEXT NOT NULL,
+                isDefault INTEGER NOT NULL
+              )
+              """.trimIndent()
+            )
+            sdb.execSQL(
+              """
+              CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                amount INTEGER NOT NULL,
+                type TEXT NOT NULL,
+                categoryId INTEGER NOT NULL,
+                date INTEGER NOT NULL,
+                note TEXT NOT NULL,
+                FOREIGN KEY(categoryId) REFERENCES categories(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+              )
+              """.trimIndent()
+            )
+            sdb.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_categoryId ON transactions(categoryId)")
+            sdb.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_date_id ON transactions(date, id)")
+            sdb.execSQL(
+              """
+              CREATE TABLE IF NOT EXISTS recurring_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                categoryId INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                frequency TEXT NOT NULL,
+                nextDueDate INTEGER NOT NULL,
+                FOREIGN KEY(categoryId) REFERENCES categories(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+              )
+              """.trimIndent()
+            )
+            sdb.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_items_categoryId ON recurring_items(categoryId)")
+            sdb.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            sdb.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'legacy_v2_hash')")
+          }
+
+          override fun onUpgrade(sdb: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        })
+        .build()
+    )
+
+    val v2Db = helper.writableDatabase
+    v2Db.execSQL("INSERT INTO categories (id, name, type, color, icon, isDefault) VALUES (1, 'Tech', 'EXPENSE', 12345, 'devices', 0)")
+    v2Db.close()
+    helper.close()
+
+    val migratedDb = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+      .addMigrations(AppDatabase.MIGRATION_2_3)
+      .allowMainThreadQueries()
+      .build()
+    db = migratedDb
+
+    val debts = migratedDb.debtDao().getAll().first()
+    assertTrue(debts.isEmpty())
+
+    val cursorTable = migratedDb.openHelper.writableDatabase.query(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'debt_items'"
+    )
+    cursorTable.use {
+      assertTrue("Table debt_items must exist", it.moveToFirst())
+    }
+
+    val cursorIdx1 = migratedDb.openHelper.writableDatabase.query(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_debt_items_categoryId'"
+    )
+    cursorIdx1.use {
+      assertTrue("Index index_debt_items_categoryId must exist", it.moveToFirst())
+    }
+
+    val cursorIdx2 = migratedDb.openHelper.writableDatabase.query(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_debt_items_status_dueDate'"
+    )
+    cursorIdx2.use {
+      assertTrue("Index index_debt_items_status_dueDate must exist", it.moveToFirst())
+    }
+
+    context.deleteDatabase(dbName)
+  }
+}

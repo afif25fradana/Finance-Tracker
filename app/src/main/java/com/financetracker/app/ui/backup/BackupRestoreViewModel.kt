@@ -85,13 +85,15 @@ class BackupRestoreViewModel(
         val categories = withContext(Dispatchers.IO) { backupDao.getAllCategoriesOnce() }
         val transactions = withContext(Dispatchers.IO) { backupDao.getAllTransactionsOnce() }
         val recurring = withContext(Dispatchers.IO) { backupDao.getAllRecurringOnce() }
+        val debts = withContext(Dispatchers.IO) { backupDao.getAllDebtItemsOnce() }
         val json = BackupCodec.encode(
           appVersion = appVersion(),
           currency = BACKUP_CURRENCY,
           createdAt = Instant.now().toString(),
           categories = categories.map { it.toBackup() },
           transactions = transactions.map { it.toBackup() },
-          recurringItems = recurring.map { it.toBackup() }
+          recurringItems = recurring.map { it.toBackup() },
+          debtItems = debts.map { it.toBackup() }
         )
         withContext(Dispatchers.IO) {
           openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }

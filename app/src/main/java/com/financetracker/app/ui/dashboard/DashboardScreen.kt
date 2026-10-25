@@ -51,6 +51,7 @@ import com.financetracker.app.data.AppDatabase
 import com.financetracker.app.ui.components.CashflowChart
 import com.financetracker.app.ui.components.CategoryIconTile
 import com.financetracker.app.ui.components.EmptyState
+import com.financetracker.app.ui.components.ObligationsCard
 import com.financetracker.app.ui.components.TransactionRowItem
 import com.financetracker.app.ui.components.TrendLineChart
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
@@ -80,7 +81,8 @@ fun DashboardScreen(
         val db = AppDatabase.getInstance(context.applicationContext)
         DashboardViewModel(
           transactionDao = db.transactionDao(),
-          categoryDao = db.categoryDao()
+          categoryDao = db.categoryDao(),
+          debtDao = db.debtDao()
         )
       }
     }
@@ -137,6 +139,17 @@ fun DashboardScreen(
         onAddTransaction = onAddTransaction,
         onHistory = onHistory
       )
+    }
+
+    if (state.unpaidDebts.isNotEmpty()) {
+      item {
+        ObligationsCard(
+          debts = state.unpaidDebts,
+          onSettle = { debtId, date, note ->
+            viewModel.settleDebt(debtId, date, note)
+          }
+        )
+      }
     }
 
     if (state.cashflow.any { it.income > 0 || it.expense > 0 }) {

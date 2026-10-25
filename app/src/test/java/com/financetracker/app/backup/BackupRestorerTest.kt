@@ -2,6 +2,7 @@ package com.financetracker.app.backup
 
 import com.financetracker.app.data.dao.BackupDao
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
@@ -18,10 +19,12 @@ class BackupRestorerTest {
     var categories = mutableListOf<Category>()
     var recurring = mutableListOf<RecurringItem>()
     var transactions = mutableListOf<Transaction>()
+    var debtItems = mutableListOf<DebtItem>()
 
     override suspend fun getAllCategoriesOnce(): List<Category> = categories.toList()
     override suspend fun getAllTransactionsOnce(): List<Transaction> = transactions.toList()
     override suspend fun getAllRecurringOnce(): List<RecurringItem> = recurring.toList()
+    override suspend fun getAllDebtItemsOnce(): List<DebtItem> = debtItems.toList()
 
     override suspend fun insertCategories(items: List<Category>) {
       ops += "insertCategories"
@@ -38,6 +41,11 @@ class BackupRestorerTest {
       transactions = items.toMutableList()
     }
 
+    override suspend fun insertDebtItems(items: List<DebtItem>) {
+      ops += "insertDebtItems"
+      debtItems = items.toMutableList()
+    }
+
     override suspend fun clearTransactions() {
       ops += "clearTransactions"
       transactions.clear()
@@ -46,6 +54,11 @@ class BackupRestorerTest {
     override suspend fun clearRecurring() {
       ops += "clearRecurring"
       recurring.clear()
+    }
+
+    override suspend fun clearDebtItems() {
+      ops += "clearDebtItems"
+      debtItems.clear()
     }
 
     override suspend fun clearCategories() {
@@ -94,10 +107,12 @@ class BackupRestorerTest {
       listOf(
         "clearTransactions",
         "clearRecurring",
+        "clearDebtItems",
         "clearCategories",
         "insertCategories",
         "insertRecurring",
-        "insertTransactions"
+        "insertTransactions",
+        "insertDebtItems"
       ),
       dao.ops
     )
@@ -157,6 +172,7 @@ class BackupRestorerTest {
     assertTrue(dao.categories.isEmpty())
     assertTrue(dao.transactions.isEmpty())
     assertTrue(dao.recurring.isEmpty())
+    assertTrue(dao.debtItems.isEmpty())
   }
 
   @Test
@@ -224,7 +240,8 @@ class BackupRestorerTest {
       override suspend fun replaceAll(
         categories: List<com.financetracker.app.data.entity.Category>,
         recurringItems: List<com.financetracker.app.data.entity.RecurringItem>,
-        transactions: List<com.financetracker.app.data.entity.Transaction>
+        transactions: List<com.financetracker.app.data.entity.Transaction>,
+        debtItems: List<com.financetracker.app.data.entity.DebtItem>
       ) {
         throw android.database.sqlite.SQLiteException("table /data/data/com.financetracker/databases/corrupt.db error")
       }

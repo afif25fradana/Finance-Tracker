@@ -44,8 +44,10 @@ class SavedStateRestorationTest {
     override suspend fun delete(category: Category) {}
     override fun transactionCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override fun recurringCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
+    override fun debtCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override suspend fun reassignTransactions(oldId: Long, newId: Long) {}
     override suspend fun reassignRecurring(oldId: Long, newId: Long) {}
+    override suspend fun reassignDebt(oldId: Long, newId: Long) {}
     override suspend fun deleteById(id: Long) {}
   }
 
@@ -62,12 +64,15 @@ class SavedStateRestorationTest {
     override suspend fun getAllCategoriesOnce(): List<Category> = emptyList()
     override suspend fun getAllTransactionsOnce(): List<Transaction> = emptyList()
     override suspend fun getAllRecurringOnce(): List<RecurringItem> = emptyList()
+    override suspend fun getAllDebtItemsOnce(): List<com.financetracker.app.data.entity.DebtItem> = emptyList()
     override suspend fun clearTransactions() {}
     override suspend fun clearRecurring() {}
+    override suspend fun clearDebtItems() {}
     override suspend fun clearCategories() {}
     override suspend fun insertCategories(items: List<Category>) {}
     override suspend fun insertRecurring(items: List<RecurringItem>) {}
     override suspend fun insertTransactions(items: List<Transaction>) {}
+    override suspend fun insertDebtItems(items: List<com.financetracker.app.data.entity.DebtItem>) {}
   }
 
   @Before

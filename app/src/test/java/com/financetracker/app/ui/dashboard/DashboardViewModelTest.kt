@@ -2,7 +2,12 @@ package com.financetracker.app.ui.dashboard
 
 import com.financetracker.app.data.dao.CategoryDao
 import com.financetracker.app.data.dao.CategoryRefCount
+import com.financetracker.app.data.dao.DebtDao
 import com.financetracker.app.data.dao.TransactionDao
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
+import kotlinx.coroutines.test.advanceUntilIdle
 import com.financetracker.app.data.dao.TransactionExport
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.Transaction
@@ -40,10 +45,37 @@ class DashboardViewModelTest {
     override suspend fun delete(category: Category) {}
     override fun transactionCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override fun recurringCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
+    override fun debtCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override suspend fun reassignTransactions(oldId: Long, newId: Long) {}
     override suspend fun reassignRecurring(oldId: Long, newId: Long) {}
+    override suspend fun reassignDebt(oldId: Long, newId: Long) {}
     override suspend fun deleteById(id: Long) {}
   }
+
+  private class FakeDebtDao(unpaid: List<DebtItem> = emptyList()) : DebtDao() {
+    val unpaidFlow = MutableStateFlow(unpaid)
+    var settledDebtId: Long? = null
+    var settledDate: Long? = null
+    var settledNote: String? = null
+
+    override fun getUnpaid(): Flow<List<DebtItem>> = unpaidFlow
+    override fun getAll(): Flow<List<DebtItem>> = unpaidFlow
+    override suspend fun getByIdOnce(id: Long): DebtItem? = unpaidFlow.value.find { it.id == id }
+    override suspend fun insert(item: DebtItem): Long = item.id
+    override suspend fun insertTransaction(tx: Transaction): Long = tx.id
+    override suspend fun update(item: DebtItem) {}
+    override suspend fun delete(item: DebtItem) {}
+    override suspend fun reassignCategory(oldCategoryId: Long, newCategoryId: Long): Int = 0
+    override suspend fun countByCategoryId(categoryId: Long): Int = 0
+
+    override suspend fun settleDebt(debtId: Long, settlementDate: Long, settlementNote: String?): Long {
+      settledDebtId = debtId
+      settledDate = settlementDate
+      settledNote = settlementNote
+      return 100L
+    }
+  }
+
 
   private class FakeTransactionDao(transactions: List<Transaction> = emptyList()) : TransactionDao {
     val flow = MutableStateFlow(transactions)
@@ -54,6 +86,9 @@ class DashboardViewModelTest {
     override suspend fun update(transaction: Transaction) {}
     override suspend fun deleteById(id: Long) {}
   }
+
+
+
 
   @Before
   fun setUp() {
@@ -143,5 +178,51 @@ class DashboardViewModelTest {
     assertTrue(state.recent.isEmpty())
     assertEquals(5, state.cashflow.size)
     assertTrue(state.cashflow.all { it.income == 0L && it.expense == 0L })
+  }
+  @Test
+  fun uiState_mapsUnpaidDebtsToDebtRowsWithCategory() = runTest(testDispatcher) {
+    val cat = Category(id = 10L, name = "Shopping", type = TransactionType.EXPENSE, color = 0xFFAA0000, icon = "shopping_cart")
+    val debt = DebtItem(
+      id = 1L,
+      amount = 250_000L,
+      type = DebtType.BORROWED,
+      status = DebtStatus.UNPAID,
+      categoryId = 10L,
+      provider = "SPaylater",
+      note = "New shoes",
+      dueDate = 20500L
+    )
+    val fakeCatDao = FakeCategoryDao(listOf(cat))
+    val fakeTxDao = FakeTransactionDao()
+    val fakeDebtDao = FakeDebtDao(listOf(debt))
+
+    val viewModel = DashboardViewModel(fakeTxDao, fakeCatDao, fakeDebtDao)
+    val state = viewModel.uiState.first { it.unpaidDebts.isNotEmpty() }
+
+    assertEquals(1, state.unpaidDebts.size)
+    val row = state.unpaidDebts.single()
+    assertEquals(1L, row.id)
+    assertEquals(250_000L, row.amount)
+    assertEquals(DebtType.BORROWED, row.type)
+    assertEquals("SPaylater", row.provider)
+    assertEquals("Shopping", row.categoryName)
+    assertEquals(0xFFAA0000, row.categoryColor)
+    assertEquals("shopping_cart", row.categoryIcon)
+    assertEquals("New shoes", row.note)
+  }
+
+  @Test
+  fun settleDebt_delegatesToDebtDao() = runTest(testDispatcher) {
+    val fakeCatDao = FakeCategoryDao()
+    val fakeTxDao = FakeTransactionDao()
+    val fakeDebtDao = FakeDebtDao()
+
+    val viewModel = DashboardViewModel(fakeTxDao, fakeCatDao, fakeDebtDao)
+    viewModel.settleDebt(debtId = 77L, date = 20200L, note = "Paid on time")
+    advanceUntilIdle()
+
+    assertEquals(77L, fakeDebtDao.settledDebtId)
+    assertEquals(20200L, fakeDebtDao.settledDate)
+    assertEquals("Paid on time", fakeDebtDao.settledNote)
   }
 }

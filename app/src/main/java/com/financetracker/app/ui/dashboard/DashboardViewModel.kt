@@ -3,7 +3,13 @@ package com.financetracker.app.ui.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.CategoryDao
+import com.financetracker.app.data.dao.DebtDao
 import com.financetracker.app.data.dao.TransactionDao
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import com.financetracker.app.data.entity.TransactionType
 import com.financetracker.app.ui.components.TransactionRow
 import com.financetracker.app.ui.components.epochDayToMonthLabel
@@ -35,6 +41,20 @@ data class CategorySlice(
   val fraction: Float
 )
 
+data class DebtRow(
+  val id: Long,
+  val amount: Long,
+  val type: DebtType,
+  val status: DebtStatus,
+  val categoryId: Long,
+  val categoryName: String,
+  val categoryColor: Long,
+  val categoryIcon: String,
+  val provider: String,
+  val note: String,
+  val dueDate: Long
+)
+
 data class DashboardUiState(
   val monthLabel: String = "",
   val balance: Long = 0,
@@ -44,16 +64,22 @@ data class DashboardUiState(
   val netDeltaPercent: Float? = null,
   val cashflow: List<CashflowPoint> = emptyList(),
   val categories: List<CategorySlice> = emptyList(),
-  val recent: List<TransactionRow> = emptyList()
+  val recent: List<TransactionRow> = emptyList(),
+  val unpaidDebts: List<DebtRow> = emptyList()
 )
 
 class DashboardViewModel(
   transactionDao: TransactionDao,
-  categoryDao: CategoryDao
+  categoryDao: CategoryDao,
+  private val debtDao: DebtDao? = null
 ) : ViewModel() {
 
   val uiState: StateFlow<DashboardUiState> =
-    combine(transactionDao.getAll(), categoryDao.getAll()) { transactions, categories ->
+    combine(
+      transactionDao.getAll(),
+      categoryDao.getAll(),
+      debtDao?.getUnpaid() ?: flowOf(emptyList())
+    ) { transactions, categories, unpaidDebts ->
       val byId = categories.associateBy { it.id }
       val today = LocalDate.ofEpochDay(todayEpochDay())
       val thisMonth = YearMonth.from(today)
@@ -120,6 +146,23 @@ class DashboardViewModel(
         )
       }
 
+      val debtRows = unpaidDebts.map { debt ->
+        val cat = byId[debt.categoryId]
+        DebtRow(
+          id = debt.id,
+          amount = debt.amount,
+          type = debt.type,
+          status = debt.status,
+          categoryId = debt.categoryId,
+          categoryName = cat?.name ?: "Unknown",
+          categoryColor = cat?.color ?: 0xFF8A8A8A,
+          categoryIcon = cat?.icon ?: "",
+          provider = debt.provider,
+          note = debt.note,
+          dueDate = debt.dueDate
+        )
+      }
+
       DashboardUiState(
         monthLabel = epochDayToMonthLabel(today.toEpochDay()),
         balance = balance,
@@ -129,8 +172,15 @@ class DashboardViewModel(
         netDeltaPercent = delta,
         cashflow = cashflow,
         categories = categories,
-        recent = recent
+        recent = recent,
+        unpaidDebts = debtRows
       )
     }.flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
+
+  fun settleDebt(debtId: Long, date: Long = todayEpochDay(), note: String? = null) {
+    viewModelScope.launch {
+      debtDao?.settleDebt(debtId, date, note)
+    }
+  }
 }

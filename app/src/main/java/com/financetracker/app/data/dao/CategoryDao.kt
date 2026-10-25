@@ -34,11 +34,17 @@ abstract class CategoryDao {
   @Query("SELECT categoryId, COUNT(*) AS refCount FROM recurring_items GROUP BY categoryId")
   abstract fun recurringCounts(): Flow<List<CategoryRefCount>>
 
+  @Query("SELECT categoryId, COUNT(*) AS refCount FROM debt_items GROUP BY categoryId")
+  abstract fun debtCounts(): Flow<List<CategoryRefCount>>
+
   @Query("UPDATE transactions SET categoryId = :newId WHERE categoryId = :oldId")
   abstract suspend fun reassignTransactions(oldId: Long, newId: Long)
 
   @Query("UPDATE recurring_items SET categoryId = :newId WHERE categoryId = :oldId")
   abstract suspend fun reassignRecurring(oldId: Long, newId: Long)
+
+  @Query("UPDATE debt_items SET categoryId = :newId WHERE categoryId = :oldId")
+  abstract suspend fun reassignDebt(oldId: Long, newId: Long)
 
   @Query("DELETE FROM categories WHERE id = :id")
   abstract suspend fun deleteById(id: Long)
@@ -48,6 +54,7 @@ abstract class CategoryDao {
   open suspend fun reassignAndDelete(oldId: Long, newId: Long) {
     reassignTransactions(oldId, newId)
     reassignRecurring(oldId, newId)
+    reassignDebt(oldId, newId)
     deleteById(oldId)
   }
 }

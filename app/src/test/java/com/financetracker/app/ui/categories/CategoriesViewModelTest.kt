@@ -33,6 +33,7 @@ class CategoriesViewModelTest {
     val categoriesFlow = MutableStateFlow<List<Category>>(emptyList())
     val txCountFlow = MutableStateFlow<List<CategoryRefCount>>(emptyList())
     val recurringCountFlow = MutableStateFlow<List<CategoryRefCount>>(emptyList())
+    val debtCountFlow = MutableStateFlow<List<CategoryRefCount>>(emptyList())
 
     var deletedCategories = mutableListOf<Category>()
     var throwOnDelete: Throwable? = null
@@ -47,8 +48,10 @@ class CategoriesViewModelTest {
     }
     override fun transactionCounts(): Flow<List<CategoryRefCount>> = txCountFlow
     override fun recurringCounts(): Flow<List<CategoryRefCount>> = recurringCountFlow
+    override fun debtCounts(): Flow<List<CategoryRefCount>> = debtCountFlow
     override suspend fun reassignTransactions(oldId: Long, newId: Long) {}
     override suspend fun reassignRecurring(oldId: Long, newId: Long) {}
+    override suspend fun reassignDebt(oldId: Long, newId: Long) {}
     override suspend fun deleteById(id: Long) {}
   }
 

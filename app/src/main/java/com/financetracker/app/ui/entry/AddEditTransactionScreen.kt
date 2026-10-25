@@ -98,6 +98,7 @@ fun AddEditTransactionRoute(
         AddEditTransactionViewModel(
           transactionDao = db.transactionDao(),
           categoryDao = db.categoryDao(),
+          debtDao = db.debtDao(),
           transactionId = transactionId,
           savedStateHandle = this.createSavedStateHandle()
         )
@@ -127,11 +128,14 @@ fun AddEditTransactionRoute(
     state = state,
     onBack = onBack,
     onTypeSelected = viewModel::onTypeSelected,
+    onPaymentMethodChange = viewModel::onPaymentMethodChange,
     onAmountChange = viewModel::onAmountChange,
     onQuickAdd = viewModel::onQuickAdd,
     onNoteChange = viewModel::onNoteChange,
+    onProviderChange = viewModel::onProviderChange,
     onCategorySelected = viewModel::onCategorySelected,
     onDateSelected = viewModel::onDateSelected,
+    onDueDateSelected = viewModel::onDueDateSelected,
     onSave = viewModel::save,
     onDelete = viewModel::delete
   )
@@ -143,15 +147,19 @@ private fun AddEditTransactionScreen(
   state: EntryUiState,
   onBack: () -> Unit,
   onTypeSelected: (TransactionType) -> Unit,
+  onPaymentMethodChange: (PaymentMethod) -> Unit,
   onAmountChange: (String) -> Unit,
   onQuickAdd: (Long) -> Unit,
   onNoteChange: (String) -> Unit,
+  onProviderChange: (String) -> Unit,
   onCategorySelected: (Long) -> Unit,
   onDateSelected: (Long) -> Unit,
+  onDueDateSelected: (Long) -> Unit,
   onSave: () -> Unit,
   onDelete: () -> Unit
 ) {
   var showDatePicker by rememberSaveable { mutableStateOf(false) }
+  var showDueDatePicker by rememberSaveable { mutableStateOf(false) }
   var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
   val accent = if (state.transactionType == TransactionType.EXPENSE) SignalNegative else SignalPositive
   val keyboardController = LocalSoftwareKeyboardController.current
@@ -222,6 +230,125 @@ private fun AddEditTransactionScreen(
         selected = state.transactionType,
         onSelected = onTypeSelected
       )
+    }
+
+    if (!state.isEditing) {
+      item {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          listOf(
+            PaymentMethod.CASH to "Cash / Tunai",
+            PaymentMethod.PAYLATER to (if (state.transactionType == TransactionType.EXPENSE) "Paylater / Utang" else "Talangan / Piutang")
+          ).forEach { (method, label) ->
+            val isSelected = state.paymentMethod == method
+            Surface(
+              modifier = Modifier
+                .weight(1f)
+                .clickable { onPaymentMethodChange(method) },
+              shape = RoundedCornerShape(2.dp),
+              color = if (isSelected) TermPanelAlt else TermBg,
+              border = BorderStroke(1.dp, if (isSelected) TermText else TermBorder)
+            ) {
+              Text(
+                text = label,
+                modifier = Modifier.padding(vertical = 8.dp),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = if (isSelected) TermText else TermMuted
+              )
+            }
+          }
+        }
+      }
+    }
+
+    if (state.paymentMethod == PaymentMethod.PAYLATER && !state.isEditing) {
+      item {
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(2.dp),
+          color = TermPanel,
+          border = BorderStroke(1.dp, TermBorder)
+        ) {
+          Column(modifier = Modifier.padding(16.dp)) {
+            val providerLabel = if (state.transactionType == TransactionType.EXPENSE) "Paylater Provider" else "Debtor / Friend"
+            val providerPlaceholder = if (state.transactionType == TransactionType.EXPENSE) "e.g. SPaylater, GoPay Later" else "e.g. Budi, Andi"
+            Text(
+              text = providerLabel,
+              style = MaterialTheme.typography.labelSmall,
+              color = TermMuted
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            BasicTextField(
+              value = state.provider,
+              onValueChange = onProviderChange,
+              textStyle = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 14.sp,
+                color = TermText
+              ),
+              cursorBrush = SolidColor(SignalPositive),
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+              decorationBox = { innerTextField ->
+                Box {
+                  if (state.provider.isEmpty()) {
+                    Text(
+                      text = providerPlaceholder,
+                      style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        color = TermMuted
+                      )
+                    )
+                  }
+                  innerTextField()
+                }
+              }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(TermBorder)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showDueDatePicker = true },
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "Due Date / Jatuh Tempo",
+                style = MaterialTheme.typography.labelSmall,
+                color = TermMuted
+              )
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                  text = epochDayToDisplay(state.dueDateEpochDay),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = TermText
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                  imageVector = Icons.Default.DateRange,
+                  contentDescription = null,
+                  tint = TermMuted,
+                  modifier = Modifier.size(14.dp)
+                )
+              }
+            }
+          }
+        }
+      }
     }
 
     item {
@@ -509,6 +636,32 @@ private fun AddEditTransactionScreen(
     ) {
       Surface(shape = RoundedCornerShape(2.dp), color = TermPanel) {
         DatePicker(state = datePickerState)
+      }
+    }
+  }
+
+  if (showDueDatePicker) {
+    val dueDatePickerState = rememberDatePickerState(
+      initialSelectedDateMillis = epochDayToUtcMillis(state.dueDateEpochDay)
+    )
+    DatePickerDialog(
+      onDismissRequest = { showDueDatePicker = false },
+      confirmButton = {
+        TextButton(onClick = {
+          dueDatePickerState.selectedDateMillis?.let { onDueDateSelected(utcMillisToEpochDay(it)) }
+          showDueDatePicker = false
+        }) {
+          Text("OK", color = SignalPositive)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showDueDatePicker = false }) {
+          Text("Cancel", color = TermMuted)
+        }
+      }
+    ) {
+      Surface(shape = RoundedCornerShape(2.dp), color = TermPanel) {
+        DatePicker(state = dueDatePickerState)
       }
     }
   }

@@ -54,8 +54,10 @@ class RecurringViewModelTest {
     override suspend fun delete(category: Category) {}
     override fun transactionCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override fun recurringCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
+    override fun debtCounts(): Flow<List<CategoryRefCount>> = MutableStateFlow(emptyList())
     override suspend fun reassignTransactions(oldId: Long, newId: Long) {}
     override suspend fun reassignRecurring(oldId: Long, newId: Long) {}
+    override suspend fun reassignDebt(oldId: Long, newId: Long) {}
     override suspend fun deleteById(id: Long) {}
   }
 

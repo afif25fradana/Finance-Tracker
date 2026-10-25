@@ -1,5 +1,7 @@
 package com.financetracker.app.backup
 
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.TransactionType
 import com.financetracker.app.ui.components.MAX_CATEGORY_NAME_LENGTH
@@ -7,15 +9,18 @@ import com.financetracker.app.ui.components.MAX_NOTE_LENGTH
 
 object BackupValidator {
 
+  private val SUPPORTED_SCHEMA_VERSIONS = 1..BACKUP_SCHEMA_VERSION
   private val TRANSACTION_TYPES = TransactionType.entries.map { it.name }.toSet()
   private val FREQUENCIES = RecurringFrequency.entries.map { it.name }.toSet()
+  private val DEBT_TYPES = DebtType.entries.map { it.name }.toSet()
+  private val DEBT_STATUSES = DebtStatus.entries.map { it.name }.toSet()
   private val VALID_EPOCH_DAYS = 0L..730_500L
 
   fun validate(file: BackupFile): BackupResult {
-    if (file.schemaVersion != BACKUP_SCHEMA_VERSION) {
+    if (file.schemaVersion !in SUPPORTED_SCHEMA_VERSIONS) {
       return BackupResult.Invalid(
         "schemaVersion",
-        "Unsupported backup schema version ${file.schemaVersion}; this app supports $BACKUP_SCHEMA_VERSION."
+        "Unsupported backup schema version ${file.schemaVersion}; this app supports 1..$BACKUP_SCHEMA_VERSION."
       )
     }
     if (file.currency != BACKUP_CURRENCY) {
@@ -98,6 +103,43 @@ object BackupValidator {
         return BackupResult.Invalid(
           "recurringItems[$index].categoryId",
           "categoryId ${item.categoryId} is not present in this backup's categories."
+        )
+      }
+    }
+
+    validateIds("debtItems", file.debtItems.map { it.id })?.let { return it }
+    file.debtItems.forEachIndexed { index, debt ->
+      if (debt.amount <= 0) {
+        return BackupResult.Invalid("debtItems[$index].amount", "Amount must be positive; found ${debt.amount}.")
+      }
+      if (debt.dueDate !in VALID_EPOCH_DAYS) {
+        return BackupResult.Invalid(
+          "debtItems[$index].dueDate",
+          "Due date must be between 0 and 730500 epoch days; found ${debt.dueDate}."
+        )
+      }
+      if (debt.provider.isBlank()) {
+        return BackupResult.Invalid(
+          "debtItems[$index].provider",
+          "Provider must not be blank."
+        )
+      }
+      if (debt.note.length > MAX_NOTE_LENGTH) {
+        return BackupResult.Invalid(
+          "debtItems[$index].note",
+          "Note exceeds maximum length of $MAX_NOTE_LENGTH."
+        )
+      }
+      if (debt.type !in DEBT_TYPES) {
+        return BackupResult.Invalid("debtItems[$index].type", "Unknown debt type \"${debt.type}\".")
+      }
+      if (debt.status !in DEBT_STATUSES) {
+        return BackupResult.Invalid("debtItems[$index].status", "Unknown debt status \"${debt.status}\".")
+      }
+      if (debt.categoryId !in categoryIds) {
+        return BackupResult.Invalid(
+          "debtItems[$index].categoryId",
+          "categoryId ${debt.categoryId} is not present in this backup's categories."
         )
       }
     }

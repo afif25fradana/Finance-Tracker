@@ -2,6 +2,7 @@ package com.financetracker.app.backup
 
 import com.financetracker.app.data.dao.BackupDao
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
 import java.io.InputStream
@@ -26,15 +27,17 @@ class BackupRestorer(
     val categories: List<Category>
     val recurringItems: List<RecurringItem>
     val transactions: List<Transaction>
+    val debtItems: List<DebtItem>
     try {
       categories = file.categories.map { it.toEntity() }
       recurringItems = file.recurringItems.map { it.toEntity() }
       transactions = file.transactions.map { it.toEntity() }
+      debtItems = file.debtItems.map { it.toEntity() }
 
       val existingRecurringIds = backupDao.getAllRecurringOnce().map { it.id }
       cancelReminders(existingRecurringIds)
 
-      backupDao.replaceAll(categories, recurringItems, transactions)
+      backupDao.replaceAll(categories, recurringItems, transactions, debtItems)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
