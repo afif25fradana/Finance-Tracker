@@ -21,6 +21,8 @@ It is an indie tool built for individual daily use, not an enterprise accounting
 - **Offline-Only Storage**: Local Room SQLite database with zero ads, analytics trackers, or network permissions.
 - **Rupiah Ledger Math**: Stored and calculated as 64-bit whole integers (`Long`) without decimal division.
 - **Fast Entry**: Pre-configured quick-add chips (+Rp10.000, +Rp25.000, +Rp50.000, +Rp100.000, +Rp500.000) with custom notes.
+- **Credit & Receivables Tracking**: Track Paylater liabilities and talangan receivables without premature cash distortion; obligations bridge to cashflow only upon physical settlement.
+- **Obligations & Receivables Card**: Dedicated dashboard card with a 1-tap settlement workflow to resolve obligations and record settled cashflow directly.
 - **Cashflow Insights**: 5-month cashflow bars, monthly totals, and category spending distributions powered by Vico.
 - **Bill Reminders**: Scheduled notifications at 09:00 local time via `AlarmManager` prompting manual entry on due dates. The app never auto-logs transactions.
 - **Data Portability**: Date-filtered CSV and JSON exports with formula sanitization, alongside validated single-file JSON backup and restore.

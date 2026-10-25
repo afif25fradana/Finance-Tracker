@@ -45,10 +45,14 @@ Finance-Track/
 │   │   │   │   │   ├── dao/
 │   │   │   │   │   │   ├── BackupDao.kt
 │   │   │   │   │   │   ├── CategoryDao.kt
+│   │   │   │   │   │   ├── DebtDao.kt
 │   │   │   │   │   │   ├── RecurringItemDao.kt
 │   │   │   │   │   │   └── TransactionDao.kt
 │   │   │   │   │   └── entity/
 │   │   │   │   │       ├── Category.kt
+│   │   │   │   │       ├── DebtItem.kt
+│   │   │   │   │       ├── DebtStatus.kt
+│   │   │   │   │       ├── DebtType.kt
 │   │   │   │   │       ├── RecurringFrequency.kt
 │   │   │   │   │       ├── RecurringItem.kt
 │   │   │   │   │       └── Transaction.kt
@@ -61,6 +65,7 @@ Finance-Track/
 │   │   │   │       ├── backup/                   # Backup and restore screen
 │   │   │   │       ├── categories/               # Category management screen
 │   │   │   │       ├── components/               # Shared UI components, formatters, and icons
+│   │   │   │       │   └── ObligationsCard.kt
 │   │   │   │       ├── dashboard/                # Main dashboard screen
 │   │   │   │       ├── entry/                    # Add/edit transaction screen
 │   │   │   │       ├── export/                   # Export screen
@@ -168,7 +173,9 @@ Instrumented tests cover UI interactions, process death restoration, and databas
 ## Data Integrity & Security Safeguards
 
 - Zero network permissions: The manifest omits `android.permission.INTERNET`. The app cannot open network sockets.
-- Backup validation: `BackupValidator` checks all JSON payloads before database insertion, enforcing positive amounts (`amount > 0`), valid category associations, non-empty names, and field length limits (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`).
+- Atomic settlement bridge idempotency: Inside `DebtDao.settleDebt()`, an atomic Room transaction verifies `status == UNPAID` before recording cashflow transactions. Repeated invocations return the existing settlement transaction ID without generating duplicate cash deductions on rapid taps (ADR-0010, ADR-0012).
+- Foreign key RESTRICT protection: SQLite foreign keys enforce `ON DELETE RESTRICT` from child records (`transactions`, `recurring_items`, `debt_items`) referencing `categories.id` (ADR-0007, ADR-0012). Category deletion requires reassignment in the UI, and backup restoration performs child-first deletion to prevent constraint violations.
+- Backup validation: `BackupValidator` checks all JSON payloads before database insertion, enforcing schema versions (1..2), positive amounts (`amount > 0`), valid category associations, non-empty names/providers, and field length limits (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`).
 - CSV formula injection protection: In `Exporter.kt`, values starting with formula characters (`=`, `+`, `-`, `@`) or tab characters are prefixed with a single quote (`'`) to neutralize spreadsheet formula execution.
 - User-facing error handling: Error dialogs show sanitized messages rather than raw database paths or stack traces.
 - Coroutine lifecycle safety: ViewModel coroutines rethrow `CancellationException` to preserve structured concurrency and reset in-flight state flags on failures.
@@ -177,11 +184,11 @@ Instrumented tests cover UI interactions, process death restoration, and databas
 
 ## Backup & Schema Format
 
-Backups are exported as UTF-8 encoded JSON with schema version `1`:
+Backups are exported as UTF-8 encoded JSON with schema version `2`:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "appVersion": "1.1.0",
   "currency": "IDR",
   "createdAt": "2026-10-01T10:00:00Z",
@@ -193,11 +200,17 @@ Backups are exported as UTF-8 encoded JSON with schema version `1`:
   ],
   "recurringItems": [
     { "id": 1, "amount": 150000, "categoryId": 1, "frequency": "MONTHLY", "nextDueDate": 20758 }
+  ],
+  "debtItems": [
+    { "id": 1, "amount": 120000, "type": "BORROWED", "status": "UNPAID", "categoryId": 1, "provider": "SPaylater", "note": "Dinner bill", "dueDate": 20760, "settledDate": null, "settlementTxId": null },
+    { "id": 2, "amount": 50000, "type": "LENT", "status": "UNPAID", "categoryId": 1, "provider": "Budi", "note": "Lunch talangan", "dueDate": 20759, "settledDate": null, "settlementTxId": null }
   ]
 }
 ```
 
 Dates are represented as integer epoch days (`LocalDate.toEpochDay()`), and amounts are stored as whole-number 64-bit integers (`Long`).
+
+Legacy version 1 backups continue to restore seamlessly with default empty debt items.
 
 ---
 
