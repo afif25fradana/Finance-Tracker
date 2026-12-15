@@ -11,9 +11,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,14 +30,14 @@ class AddTransactionInstrumentationTest {
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("dashboard", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
 
     composeTestRule.onNodeWithTag("nav_add").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("New Transaction").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("add", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<AddTransactionRoute>() == true)
     }
 
     composeTestRule.onNodeWithText("+Rp50.000").performClick()
@@ -58,7 +59,7 @@ class AddTransactionInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
     composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("dashboard", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
 
     composeTestRule.onNodeWithTag("nav_history").performClick()

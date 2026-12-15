@@ -2,12 +2,10 @@ package com.financetracker.app.ui.backup
 
 import android.content.Context
 import android.net.Uri
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
 import com.financetracker.app.backup.BackupCategory
 import com.financetracker.app.backup.BackupCodec
-import com.financetracker.app.backup.BackupFile
 import com.financetracker.app.backup.BackupRecurringItem
 import com.financetracker.app.backup.BackupRestorer
 import com.financetracker.app.backup.BackupTransaction
@@ -17,13 +15,10 @@ import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
-import com.financetracker.app.data.entity.TransactionType
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -38,7 +33,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 import android.app.AlarmManager
 import com.financetracker.app.reminder.ReminderScheduler

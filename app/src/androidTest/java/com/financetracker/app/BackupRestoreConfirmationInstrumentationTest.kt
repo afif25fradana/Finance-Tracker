@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.financetracker.app.backup.BackupCategory
@@ -17,6 +18,7 @@ import com.financetracker.app.ui.backup.BackupRestoreViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,7 +76,7 @@ class BackupRestoreConfirmationInstrumentationTest {
       assertNotNull("NavController should not be null", navController)
       val backStackEntry = navController?.currentBackStackEntry
       assertNotNull("Current back stack entry should not be null", backStackEntry)
-      assertEquals("backup_restore", backStackEntry?.destination?.route)
+      assertTrue(backStackEntry?.destination?.hasRoute<BackupRestoreRoute>() == true)
 
       val viewModel = ViewModelProvider(backStackEntry!!)[BackupRestoreViewModel::class.java]
       viewModel.onRestoreFilePicked(Uri.fromFile(testBackupFile))

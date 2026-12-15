@@ -55,7 +55,8 @@ Finance-Track/
 │   │   │   │   │       ├── DebtType.kt
 │   │   │   │   │       ├── RecurringFrequency.kt
 │   │   │   │   │       ├── RecurringItem.kt
-│   │   │   │   │       └── Transaction.kt
+│   │   │   │   │       ├── Transaction.kt
+│   │   │   │   │       └── TransactionType.kt
 │   │   │   │   ├── export/                       # CSV and JSON export formatting
 │   │   │   │   │   └── Exporter.kt
 │   │   │   │   ├── reminder/                     # AlarmManager scheduler and notification receiver
@@ -65,7 +66,13 @@ Finance-Track/
 │   │   │   │       ├── backup/                   # Backup and restore screen
 │   │   │   │       ├── categories/               # Category management screen
 │   │   │   │       ├── components/               # Shared UI components, formatters, and icons
-│   │   │   │       │   └── ObligationsCard.kt
+│   │   │   │       │   ├── CategoryIcons.kt
+│   │   │   │       │   ├── Charts.kt
+│   │   │   │       │   ├── EmptyState.kt
+│   │   │   │       │   ├── Format.kt
+│   │   │   │       │   ├── ObligationsCard.kt
+│   │   │   │       │   ├── Selectors.kt
+│   │   │   │       │   └── TransactionRow.kt
 │   │   │   │       ├── dashboard/                # Main dashboard screen
 │   │   │   │       ├── entry/                    # Add/edit transaction screen
 │   │   │   │       ├── export/                   # Export screen
@@ -78,7 +85,7 @@ Finance-Track/
 │   └── build.gradle.kts                          # Module build script and dependency declarations
 ├── gradle/
 │   ├── libs.versions.toml                        # Version catalog (dependencies and plugins)
-│   └── wrapper/                                  # Gradle wrapper 9.3.1
+│   └── wrapper/                                  # Gradle wrapper 9.9.4
 └── settings.gradle.kts
 ```
 
@@ -91,7 +98,7 @@ Finance-Track/
   - `minSdk`: 26 (Android 8.0 Oreo)
   - `targetSdk`: 36 (Android 16)
   - `compileSdk`: 36
-- **Gradle**: Managed automatically via the included Gradle wrapper (`gradlew` / `gradlew.bat`), using Gradle 9.3.1.
+- **Gradle**: Managed automatically via the included Gradle wrapper (`gradlew` / `gradlew.bat`), using Gradle 9.9.4.
 
 ---
 
@@ -99,7 +106,7 @@ Finance-Track/
 
 ### Using Android Studio
 
-1. Open Android Studio (Ladybug or newer recommended).
+1. Open Android Studio (supporting AGP 9.5+ and JDK 21+).
 2. Select **Open** and choose the `Finance-Track` folder.
 3. Allow Gradle to complete the project sync.
 4. Select the `app` configuration in the toolbar and click **Run** (or `Shift + F10`).
@@ -176,7 +183,7 @@ Instrumented tests cover UI interactions, process death restoration, and databas
 - Atomic settlement bridge idempotency: Inside `DebtDao.settleDebt()`, an atomic Room transaction verifies `status == UNPAID` before recording cashflow transactions. Repeated invocations return the existing settlement transaction ID without generating duplicate cash deductions on rapid taps (ADR-0010, ADR-0012).
 - Foreign key RESTRICT protection: SQLite foreign keys enforce `ON DELETE RESTRICT` from child records (`transactions`, `recurring_items`, `debt_items`) referencing `categories.id` (ADR-0007, ADR-0012). Category deletion requires reassignment in the UI, and backup restoration performs child-first deletion to prevent constraint violations.
 - Backup validation: `BackupValidator` checks all JSON payloads before database insertion, enforcing schema versions (1..2), positive amounts (`amount > 0`), valid category associations, non-empty names/providers, and field length limits (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`).
-- CSV formula injection protection: In `Exporter.kt`, values starting with formula characters (`=`, `+`, `-`, `@`) or tab characters are prefixed with a single quote (`'`) to neutralize spreadsheet formula execution.
+- CSV formula injection protection: In `Exporter.kt`, `csvEscape()` checks text cells for leading `\t`, `\r`, or (after `trimStart()`) `=`, `+`, `-`, `@` and prefixes them unconditionally with a single quote (`'`), while numeric `Long` columns (`Amount`, `Total Income`, `Total Expenses`, `Net Balance`) bypass `csvEscape()` and serialize directly as unquoted integers.
 - User-facing error handling: Error dialogs show sanitized messages rather than raw database paths or stack traces.
 - Coroutine lifecycle safety: ViewModel coroutines rethrow `CancellationException` to preserve structured concurrency and reset in-flight state flags on failures.
 

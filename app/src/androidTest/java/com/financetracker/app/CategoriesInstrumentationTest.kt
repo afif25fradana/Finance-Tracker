@@ -12,8 +12,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +43,7 @@ class CategoriesInstrumentationTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("nav_categories").assertIsSelected()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("categories", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<CategoriesRoute>() == true)
     }
 
     expectedDefaultCategories.forEach { name ->

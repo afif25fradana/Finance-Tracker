@@ -9,8 +9,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +28,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
     composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("dashboard", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
 
     composeTestRule.onNodeWithTag("nav_history").performClick()
@@ -35,7 +36,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_history").assertIsSelected()
     composeTestRule.onNodeWithText("Search transactions...").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("history", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<HistoryRoute>() == true)
     }
 
     composeTestRule.onNodeWithTag("nav_categories").performClick()
@@ -43,7 +44,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_categories").assertIsSelected()
     composeTestRule.onNodeWithText("Add Category").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("categories", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<CategoriesRoute>() == true)
     }
 
     composeTestRule.onNodeWithTag("nav_add").performClick()
@@ -51,7 +52,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_add").assertIsSelected()
     composeTestRule.onNodeWithText("New Transaction").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("add", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<AddTransactionRoute>() == true)
     }
 
     composeTestRule.onNodeWithTag("nav_dashboard").performClick()
@@ -59,7 +60,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
     composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("dashboard", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
   }
 
@@ -69,7 +70,7 @@ class NavigationInstrumentationTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("recurring", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<RecurringRoute>() == true)
     }
     composeTestRule.onNodeWithContentDescription("Back").performClick()
     composeTestRule.waitForIdle()
@@ -80,7 +81,7 @@ class NavigationInstrumentationTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("export", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<ExportRoute>() == true)
     }
     composeTestRule.onNodeWithContentDescription("Back").performClick()
     composeTestRule.waitForIdle()
@@ -90,7 +91,7 @@ class NavigationInstrumentationTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
     composeTestRule.activityRule.scenario.onActivity {
-      assertEquals("backup_restore", it.navController?.currentBackStackEntry?.destination?.route)
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<BackupRestoreRoute>() == true)
     }
     composeTestRule.onNodeWithContentDescription("Back").performClick()
     composeTestRule.waitForIdle()

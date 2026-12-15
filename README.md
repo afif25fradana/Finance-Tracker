@@ -137,7 +137,7 @@ cd Finance-Tracker
 - **Reminders**: Inexact `AlarmManager` scheduling with a `BroadcastReceiver` that reschedules alarms on `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`.
 - **Defensive Safeguards**:
   - Manifest omits `android.permission.INTERNET`, ensuring Android OS prevents socket creation.
-  - CSV exports sanitize leading formula triggers (`=`, `+`, `-`, `@`, `\t`) with a single-quote prefix to mitigate spreadsheet injection.
+  - CSV exports sanitize text cells starting with `\t`, `\r`, or (after `trimStart()`) `=`, `+`, `-`, `@` with a single-quote prefix to mitigate spreadsheet injection, while numeric `Long` columns serialize directly as unquoted integers.
   - Backup importer validates schema version, ID uniqueness, positive amounts, valid epoch dates, and string length caps (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`) prior to database insertion.
 
 ### What Is Intentionally Omitted

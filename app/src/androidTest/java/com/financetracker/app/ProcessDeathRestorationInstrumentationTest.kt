@@ -8,10 +8,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.financetracker.app.ui.entry.AddEditTransactionViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +49,7 @@ class ProcessDeathRestorationInstrumentationTest {
 
       val backStackEntry = navController?.currentBackStackEntry
       assertNotNull("Current back stack entry should not be null", backStackEntry)
-      assertEquals("add", backStackEntry?.destination?.route)
+      assertTrue(backStackEntry?.destination?.hasRoute<AddTransactionRoute>() == true)
 
       val viewModel = ViewModelProvider(backStackEntry!!)[AddEditTransactionViewModel::class.java]
       val savedStateHandle = viewModel.savedStateHandle
