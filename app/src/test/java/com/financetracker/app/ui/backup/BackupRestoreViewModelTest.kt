@@ -158,7 +158,8 @@ class BackupRestoreViewModelTest {
       context = dummyContext,
       backupDao = dao,
       restorer = restorer,
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -209,7 +210,8 @@ class BackupRestoreViewModelTest {
       context = dummyContext,
       backupDao = dao,
       restorer = restorer,
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -237,7 +239,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = dummyContext,
       backupDao = FakeBackupDao(),
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -253,7 +256,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = dummyContext,
       backupDao = FakeBackupDao(),
-      openInputStream = { ByteArrayInputStream("{ malformed json".toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream("{ malformed json".toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -282,7 +286,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = context,
       backupDao = dao,
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -317,7 +322,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = dummyContext,
       backupDao = FakeBackupDao(),
-      openInputStream = { oversizedStream }
+      openInputStream = { oversizedStream },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -333,7 +339,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = dummyContext,
       backupDao = FakeBackupDao(),
-      openInputStream = { null }
+      openInputStream = { null },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -348,7 +355,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = RuntimeEnvironment.getApplication(),
       backupDao = FakeBackupDao(),
-      openOutputStream = { null }
+      openOutputStream = { null },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.createBackup(dummyUri)
@@ -371,7 +379,8 @@ class BackupRestoreViewModelTest {
       context = dummyContext,
       backupDao = dao,
       restorer = restorer,
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -396,7 +405,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = context,
       backupDao = dao,
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)
@@ -425,7 +435,8 @@ class BackupRestoreViewModelTest {
     val viewModel = BackupRestoreViewModel(
       context = context,
       backupDao = dao,
-      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onRestoreFilePicked(dummyUri)

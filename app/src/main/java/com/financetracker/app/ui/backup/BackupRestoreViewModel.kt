@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +47,8 @@ class BackupRestoreViewModel(
   private val savedStateHandle: SavedStateHandle? = null,
   restorer: BackupRestorer? = null,
   openInputStream: ((Uri) -> InputStream?)? = null,
-  openOutputStream: ((Uri) -> OutputStream?)? = null
+  openOutputStream: ((Uri) -> OutputStream?)? = null,
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
   private val appContext = context.applicationContext
   private val restorer: BackupRestorer = restorer ?: BackupRestorer(
@@ -93,10 +95,10 @@ class BackupRestoreViewModel(
     viewModelScope.launch {
       _uiState.update { it.copy(isWorking = true, message = null) }
       try {
-        val categories = withContext(Dispatchers.IO) { backupDao.getAllCategoriesOnce() }
-        val transactions = withContext(Dispatchers.IO) { backupDao.getAllTransactionsOnce() }
-        val recurring = withContext(Dispatchers.IO) { backupDao.getAllRecurringOnce() }
-        val debts = withContext(Dispatchers.IO) { backupDao.getAllDebtItemsOnce() }
+        val categories = withContext(ioDispatcher) { backupDao.getAllCategoriesOnce() }
+        val transactions = withContext(ioDispatcher) { backupDao.getAllTransactionsOnce() }
+        val recurring = withContext(ioDispatcher) { backupDao.getAllRecurringOnce() }
+        val debts = withContext(ioDispatcher) { backupDao.getAllDebtItemsOnce() }
         val json = BackupCodec.encode(
           appVersion = appVersion(),
           currency = BACKUP_CURRENCY,
@@ -106,7 +108,7 @@ class BackupRestoreViewModel(
           recurringItems = recurring.map { it.toBackup() },
           debtItems = debts.map { it.toBackup() }
         )
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
           openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
             ?: throw UserFacingBackupException("Could not open the selected file for writing.")
         }
@@ -144,7 +146,7 @@ class BackupRestoreViewModel(
     viewModelScope.launch {
       _uiState.update { it.copy(isWorking = true, message = null) }
       try {
-        val result = withContext(Dispatchers.IO) {
+        val result = withContext(ioDispatcher) {
           openInputStream(uri)?.use { stream ->
             val boundedStream = object : InputStream() {
               private var total = 0
@@ -204,7 +206,7 @@ class BackupRestoreViewModel(
     viewModelScope.launch {
       _uiState.update { it.copy(isWorking = true, pendingRestore = null, message = null) }
       try {
-        when (val result = withContext(Dispatchers.IO + NonCancellable) { restorer.restore(file) }) {
+        when (val result = withContext(ioDispatcher + NonCancellable) { restorer.restore(file) }) {
           is BackupResult.Valid -> {
             val baseMsg = "Restore completed. ${file.transactions.size} transactions restored."
             val msg = if (result.warning != null) "$baseMsg Warning: ${result.warning}" else baseMsg
