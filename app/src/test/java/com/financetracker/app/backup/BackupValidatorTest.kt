@@ -24,7 +24,9 @@ class BackupValidatorTest {
     categoryId: Long = 1,
     provider: String = "Spaylater",
     note: String = "Shoes",
-    dueDate: Long = 20200
+    dueDate: Long = 20200,
+    settledDate: Long? = null,
+    settlementTxId: Long? = null
   ) = BackupDebtItem(
     id = id,
     amount = amount,
@@ -33,7 +35,9 @@ class BackupValidatorTest {
     categoryId = categoryId,
     provider = provider,
     note = note,
-    dueDate = dueDate
+    dueDate = dueDate,
+    settledDate = settledDate,
+    settlementTxId = settlementTxId
   )
 
   private fun file(
@@ -239,5 +243,82 @@ class BackupValidatorTest {
   fun validate_debtProviderBlank_isInvalid() {
     val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(provider = "   ")))))
     assertEquals("debtItems[0].provider", r.field)
+  }
+
+  @Test
+  fun validate_legacySettlementTransactionNoteUpTo215Chars_isValid() {
+    val legacyNote = "[Settlement] " + "A".repeat(202)
+    assertEquals(215, legacyNote.length)
+    val f = file(transactions = listOf(transaction().copy(note = legacyNote)))
+    assertEquals(BackupResult.Valid(f), BackupValidator.validate(f))
+  }
+
+  @Test
+  fun validate_legacySettlementTransactionNoteOver215Chars_isInvalid() {
+    val tooLongLegacyNote = "[Settlement] " + "A".repeat(203)
+    assertEquals(216, tooLongLegacyNote.length)
+    val r = invalid(BackupValidator.validate(file(transactions = listOf(transaction().copy(note = tooLongLegacyNote)))))
+    assertEquals("transactions[0].note", r.field)
+  }
+
+  @Test
+  fun validate_nonPrefixSettlementTransactionNoteOver100Chars_isInvalid() {
+    val note = " [Settlement] " + "A".repeat(90)
+    val r = invalid(BackupValidator.validate(file(transactions = listOf(transaction().copy(note = note)))))
+    assertEquals("transactions[0].note", r.field)
+  }
+
+  @Test
+  fun validate_debtProviderTooLong_isInvalid() {
+    val r = invalid(BackupValidator.validate(file(debtItems = listOf(debt(provider = "A".repeat(101))))))
+    assertEquals("debtItems[0].provider", r.field)
+  }
+
+  @Test
+  fun validate_debtSettledDateOutOfRange_isInvalid() {
+    val negative = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = -1L))))
+    )
+    assertEquals("debtItems[0].settledDate", negative.field)
+
+    val tooLarge = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = 730_501L))))
+    )
+    assertEquals("debtItems[0].settledDate", tooLarge.field)
+  }
+
+  @Test
+  fun validate_debtSettlementTxIdNonPositive_isInvalid() {
+    val zero = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = 20200L, settlementTxId = 0L))))
+    )
+    assertEquals("debtItems[0].settlementTxId", zero.field)
+
+    val negative = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = 20200L, settlementTxId = -5L))))
+    )
+    assertEquals("debtItems[0].settlementTxId", negative.field)
+  }
+
+  @Test
+  fun validate_unpaidDebtWithSettlementMetadata_isInvalid() {
+    val withDate = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "UNPAID", settledDate = 20200L))))
+    )
+    assertEquals("debtItems[0].status", withDate.field)
+
+    val withTxId = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "UNPAID", settlementTxId = 10L))))
+    )
+    assertEquals("debtItems[0].status", withTxId.field)
+  }
+
+  @Test
+  fun validate_settledDebtWithOrphanedSettlementTxId_isValid() {
+    val f = file(
+      transactions = emptyList(),
+      debtItems = listOf(debt(status = "SETTLED", settledDate = 20200L, settlementTxId = 9999L))
+    )
+    assertEquals(BackupResult.Valid(f), BackupValidator.validate(f))
   }
 }

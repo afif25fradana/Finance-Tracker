@@ -13,11 +13,13 @@ import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
 import com.financetracker.app.ui.components.todayEpochDay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -52,7 +54,7 @@ class DashboardViewModelTest {
     override suspend fun deleteById(id: Long) {}
   }
 
-  private class FakeDebtDao(unpaid: List<DebtItem> = emptyList()) : DebtDao() {
+  private open class FakeDebtDao(unpaid: List<DebtItem> = emptyList()) : DebtDao() {
     val unpaidFlow = MutableStateFlow(unpaid)
     var settledDebtId: Long? = null
     var settledDate: Long? = null
@@ -224,5 +226,67 @@ class DashboardViewModelTest {
     assertEquals(77L, fakeDebtDao.settledDebtId)
     assertEquals(20200L, fakeDebtDao.settledDate)
     assertEquals("Paid on time", fakeDebtDao.settledNote)
+  }
+
+  @Test
+  fun settleDebt_whenDebtDaoIsNull_setsErrorMessageAndDismissClearsIt() = runTest(testDispatcher) {
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), debtDao = null)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.settleDebt(debtId = 1L, date = 20200L)
+    val errorState = viewModel.uiState.first { it.errorMessage != null }
+    assertNotNull(errorState.errorMessage)
+
+    viewModel.dismissError()
+    val clearedState = viewModel.uiState.first { it.errorMessage == null }
+    assertNull(clearedState.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun settleDebt_whenDaoReturnsNegative_setsErrorMessage() = runTest(testDispatcher) {
+    val negativeDao = object : FakeDebtDao() {
+      override suspend fun settleDebt(debtId: Long, settlementDate: Long, settlementNote: String?): Long = -1L
+    }
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), debtDao = negativeDao)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.settleDebt(debtId = 99L, date = 20200L)
+    val errorState = viewModel.uiState.first { it.errorMessage != null }
+    assertNotNull(errorState.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun settleDebt_whenDaoThrows_setsErrorMessage() = runTest(testDispatcher) {
+    val throwingDao = object : FakeDebtDao() {
+      override suspend fun settleDebt(debtId: Long, settlementDate: Long, settlementNote: String?): Long {
+        throw RuntimeException("DB write error")
+      }
+    }
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), debtDao = throwingDao)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.settleDebt(debtId = 5L, date = 20200L)
+    val errorState = viewModel.uiState.first { it.errorMessage != null }
+    assertNotNull(errorState.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun settleDebt_whenCancelled_rethrowsWithoutSettingErrorMessage() = runTest(testDispatcher) {
+    val cancellingDao = object : FakeDebtDao() {
+      override suspend fun settleDebt(debtId: Long, settlementDate: Long, settlementNote: String?): Long {
+        throw CancellationException("Cancelled")
+      }
+    }
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), debtDao = cancellingDao)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.settleDebt(debtId = 5L, date = 20200L)
+    advanceUntilIdle()
+
+    assertNull(viewModel.uiState.value.errorMessage)
+    collector.cancel()
   }
 }

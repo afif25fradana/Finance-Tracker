@@ -26,10 +26,14 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,14 +95,24 @@ fun DashboardScreen(
   var balanceVisible by rememberSaveable { mutableStateOf(true) }
   val cashflowModelProducer = remember { CartesianChartModelProducer() }
   val trendModelProducer = remember { CartesianChartModelProducer() }
+  val snackbarHostState = remember { SnackbarHostState() }
 
-  LazyColumn(
+  LaunchedEffect(state.errorMessage) {
+    val msg = state.errorMessage ?: return@LaunchedEffect
+    snackbarHostState.showSnackbar(message = msg, withDismissAction = true)
+    viewModel.dismissError()
+  }
+
+  Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(TermBg),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp)
+      .background(TermBg)
   ) {
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
     item {
       Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -213,6 +227,19 @@ fun DashboardScreen(
       items(state.recent, key = { it.id }) { row ->
         TransactionRowItem(row = row, onEdit = { onEditTransaction(row.id) })
       }
+    }
+    }
+
+    SnackbarHost(
+      hostState = snackbarHostState,
+      modifier = Modifier.align(Alignment.BottomCenter)
+    ) { data ->
+      Snackbar(
+        snackbarData = data,
+        containerColor = TermPanel,
+        contentColor = SignalNegative,
+        dismissActionContentColor = TermMuted
+      )
     }
   }
 }

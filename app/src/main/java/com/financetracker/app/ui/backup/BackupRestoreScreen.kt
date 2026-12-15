@@ -189,7 +189,7 @@ private fun BackupRestoreScreen(
   val pending = state.pendingRestore
   if (pending != null) {
     AlertDialog(
-      onDismissRequest = onCancelRestore,
+      onDismissRequest = { if (!state.isWorking) onCancelRestore() },
       containerColor = TermPanel,
       titleContentColor = TermText,
       textContentColor = TermMuted,
@@ -203,12 +203,22 @@ private fun BackupRestoreScreen(
         )
       },
       confirmButton = {
-        TextButton(onClick = onConfirmRestore) {
-          Text("Restore", color = SignalNegative, fontWeight = FontWeight.Bold)
+        TextButton(
+          onClick = onConfirmRestore,
+          enabled = !state.isWorking
+        ) {
+          Text(
+            "Restore",
+            color = if (state.isWorking) TermMuted else SignalNegative,
+            fontWeight = FontWeight.Bold
+          )
         }
       },
       dismissButton = {
-        TextButton(onClick = onCancelRestore) {
+        TextButton(
+          onClick = onCancelRestore,
+          enabled = !state.isWorking
+        ) {
           Text("Cancel", color = TermMuted)
         }
       }

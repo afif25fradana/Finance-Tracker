@@ -8,13 +8,14 @@ import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.MAX_NOTE_LENGTH
 import kotlinx.serialization.Serializable
 
 const val BACKUP_SCHEMA_VERSION = 2
 const val BACKUP_CURRENCY = "IDR"
 
 sealed interface BackupResult {
-  data class Valid(val file: BackupFile) : BackupResult
+  data class Valid(val file: BackupFile, val warning: String? = null) : BackupResult
   data class Invalid(val field: String, val reason: String) : BackupResult
 }
 
@@ -88,7 +89,7 @@ fun BackupCategory.toEntity(): Category =
   Category(id, name, TransactionType.valueOf(type), color, icon, isDefault)
 
 fun BackupTransaction.toEntity(): Transaction =
-  Transaction(id, amount, TransactionType.valueOf(type), categoryId, date, note)
+  Transaction(id, amount, TransactionType.valueOf(type), categoryId, date, note.take(MAX_NOTE_LENGTH))
 
 fun BackupRecurringItem.toEntity(): RecurringItem =
   RecurringItem(id, categoryId, amount, RecurringFrequency.valueOf(frequency), nextDueDate)

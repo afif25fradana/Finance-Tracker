@@ -2,12 +2,17 @@ package com.financetracker.app.reminder
 
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import org.junit.After
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,13 +138,13 @@ class ReminderSchedulerTest {
     ReminderScheduler.schedule(context, item3)
     assertEquals(3, shadowAlarmManager.scheduledAlarms.size)
 
-    ReminderScheduler.cancelAll(context, listOf(101L, 103L))
+    assertTrue(ReminderScheduler.cancelAll(context, listOf(101L, 103L)))
 
     assertEquals(1, shadowAlarmManager.scheduledAlarms.size)
     val remaining = shadowAlarmManager.scheduledAlarms.first()
     assertEquals(102, Shadows.shadowOf(remaining.operation).requestCode)
 
-    ReminderScheduler.cancelAll(context, listOf(102L))
+    assertTrue(ReminderScheduler.cancelAll(context, listOf(102L)))
     assertTrue(shadowAlarmManager.scheduledAlarms.isEmpty())
   }
 
@@ -151,7 +156,7 @@ class ReminderSchedulerTest {
       RecurringItem(id = 3L, categoryId = 1L, amount = 300L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20030L)
     )
 
-    ReminderScheduler.rescheduleAll(context, items)
+    assertTrue(ReminderScheduler.rescheduleAll(context, items))
 
     val scheduled = shadowAlarmManager.scheduledAlarms
     assertEquals(3, scheduled.size)
@@ -166,6 +171,69 @@ class ReminderSchedulerTest {
         .toEpochMilli()
       val alarm = scheduled.first { Shadows.shadowOf(it.operation).requestCode == item.id.toInt() }
       assertEquals(expectedTrigger, alarm.triggerAtMs)
+    }
+  }
+
+  @After
+  fun tearDown() {
+    ThrowingAlarmManagerShadow.throwOnRequestCode = null
+  }
+
+  @Test
+  @Config(sdk = [34], shadows = [ThrowingAlarmManagerShadow::class])
+  fun rescheduleAll_whenOneItemThrows_continuesSchedulingRemainingItems() {
+    ThrowingAlarmManagerShadow.throwOnRequestCode = 2
+    val items = listOf(
+      RecurringItem(id = 1L, categoryId = 1L, amount = 100L, frequency = RecurringFrequency.DAILY, nextDueDate = 20001L),
+      RecurringItem(id = 2L, categoryId = 1L, amount = 200L, frequency = RecurringFrequency.WEEKLY, nextDueDate = 20007L),
+      RecurringItem(id = 3L, categoryId = 1L, amount = 300L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20030L)
+    )
+
+    assertFalse(ReminderScheduler.rescheduleAll(context, items))
+
+    val scheduled = shadowAlarmManager.scheduledAlarms
+    val requestCodes = scheduled.map { Shadows.shadowOf(it.operation).requestCode }.toSet()
+    assertEquals(setOf(1, 3), requestCodes)
+  }
+
+  @Test
+  @Config(sdk = [34], shadows = [ThrowingAlarmManagerShadow::class])
+  fun cancelAll_whenOneItemThrows_continuesCancellingRemainingItems() {
+    val item1 = RecurringItem(id = 101L, categoryId = 1L, amount = 1000L, frequency = RecurringFrequency.DAILY, nextDueDate = 20000L)
+    val item2 = RecurringItem(id = 102L, categoryId = 1L, amount = 2000L, frequency = RecurringFrequency.DAILY, nextDueDate = 20000L)
+    val item3 = RecurringItem(id = 103L, categoryId = 1L, amount = 3000L, frequency = RecurringFrequency.DAILY, nextDueDate = 20000L)
+    ReminderScheduler.schedule(context, item1)
+    ReminderScheduler.schedule(context, item2)
+    ReminderScheduler.schedule(context, item3)
+    assertEquals(3, shadowAlarmManager.scheduledAlarms.size)
+
+    ThrowingAlarmManagerShadow.throwOnRequestCode = 102
+    assertFalse(ReminderScheduler.cancelAll(context, listOf(101L, 102L, 103L)))
+
+    val remainingCodes = shadowAlarmManager.scheduledAlarms.map { Shadows.shadowOf(it.operation).requestCode }.toSet()
+    assertEquals(setOf(102), remainingCodes)
+  }
+
+  @Implements(AlarmManager::class)
+  class ThrowingAlarmManagerShadow : ShadowAlarmManager() {
+    companion object {
+      var throwOnRequestCode: Int? = null
+    }
+
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, triggerAtMillis: Long, operation: PendingIntent?) {
+      if (operation != null && Shadows.shadowOf(operation).requestCode == throwOnRequestCode) {
+        throw SecurityException("Exact alarm permission denied")
+      }
+      super.setAndAllowWhileIdle(type, triggerAtMillis, operation)
+    }
+
+    @Implementation
+    override fun cancel(operation: PendingIntent?) {
+      if (operation != null && Shadows.shadowOf(operation).requestCode == throwOnRequestCode) {
+        throw SecurityException("Alarm cancel failed")
+      }
+      super.cancel(operation)
     }
   }
 }

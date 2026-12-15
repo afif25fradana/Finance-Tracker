@@ -200,7 +200,7 @@ new line"
   }
 
   @Test
-  fun csv_leadingSignFollowedByDigit_isNotGuarded() {
+  fun csv_leadingSignFollowedByDigit_isGuarded() {
     val rows = listOf(
       TransactionExport(
         date = day("2024-04-01"),
@@ -212,9 +212,8 @@ new line"
     )
 
     val csv = exportToCsv(rows)
-    // Note should not be guarded with apostrophe since '-' is followed by digit '5'
     val noteLine = csv.lines()[1]
-    assertEquals("2024-04-01,1,Test,income,-50 bonus", noteLine)
+    assertEquals("2024-04-01,1,Test,income,'-50 bonus", noteLine)
   }
 
   @Test
@@ -232,5 +231,25 @@ new line"
     val csv = exportToCsv(rows)
     val noteLine = csv.lines()[1]
     assertEquals("2024-04-01,1,Test,income,'-SOMETHING()", noteLine)
+  }
+
+  @Test
+  fun csv_formulaInjectionPayloadsInNoteAndCategory_areGuardedWhileNetBalanceRemainsNumeric() {
+    val payloads = listOf("+1+1", "-1+1", "-1+cmd|'/C calc'!A0")
+    val rows = payloads.map { payload ->
+      TransactionExport(
+        date = day("2024-04-01"),
+        amount = 100,
+        type = TransactionType.EXPENSE,
+        category = payload,
+        note = payload
+      )
+    }
+
+    val lines = exportToCsv(rows).lines()
+    assertEquals("2024-04-01,100,'+1+1,expense,'+1+1", lines[1])
+    assertEquals("2024-04-01,100,'-1+1,expense,'-1+1", lines[2])
+    assertEquals("2024-04-01,100,'-1+cmd|'/C calc'!A0,expense,'-1+cmd|'/C calc'!A0", lines[3])
+    assertEquals(",-300,Net Balance,,", lines[7])
   }
 }

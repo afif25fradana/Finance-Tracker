@@ -8,6 +8,7 @@ import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.DebtStatus
 import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.MAX_NOTE_LENGTH
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -249,5 +250,51 @@ class DebtDaoTest {
 
     val updatedDebt = debtDao.getUnpaid().first().first()
     assertEquals(defaultCategoryId, updatedDebt.categoryId)
+  }
+
+  @Test
+  fun settleDebt_longProviderAndNote_capsGeneratedNoteToMaxNoteLength() = runTest {
+    val provider = "P".repeat(60)
+    val note = "N".repeat(60)
+    val debtId = debtDao.insert(
+      DebtItem(
+        amount = 150000,
+        type = DebtType.BORROWED,
+        status = DebtStatus.UNPAID,
+        categoryId = defaultCategoryId,
+        provider = provider,
+        note = note,
+        dueDate = 20740
+      )
+    )
+
+    val txId = debtDao.settleDebt(debtId, settlementDate = 20740)
+    val tx = transactionDao.getAll().first().first { it.id == txId }
+    val expected = "[Settlement] $provider: $note".take(MAX_NOTE_LENGTH)
+
+    assertEquals(MAX_NOTE_LENGTH, tx.note.length)
+    assertEquals(expected, tx.note)
+  }
+
+  @Test
+  fun settleDebt_longCustomSettlementNote_capsToMaxNoteLength() = runTest {
+    val debtId = debtDao.insert(
+      DebtItem(
+        amount = 150000,
+        type = DebtType.BORROWED,
+        status = DebtStatus.UNPAID,
+        categoryId = defaultCategoryId,
+        provider = "SPaylater",
+        note = "Earphones",
+        dueDate = 20740
+      )
+    )
+
+    val customNote = "A".repeat(MAX_NOTE_LENGTH + 50)
+    val txId = debtDao.settleDebt(debtId, settlementDate = 20740, settlementNote = customNote)
+    val tx = transactionDao.getAll().first().first { it.id == txId }
+
+    assertEquals(MAX_NOTE_LENGTH, tx.note.length)
+    assertEquals("A".repeat(MAX_NOTE_LENGTH), tx.note)
   }
 }

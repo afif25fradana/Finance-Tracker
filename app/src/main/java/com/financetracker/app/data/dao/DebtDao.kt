@@ -12,6 +12,7 @@ import com.financetracker.app.data.entity.DebtStatus
 import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.MAX_NOTE_LENGTH
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -55,7 +56,8 @@ abstract class DebtDao {
     }
 
     val txType = if (debt.type == DebtType.LENT) TransactionType.INCOME else TransactionType.EXPENSE
-    val noteText = settlementNote ?: "[Settlement] ${debt.provider}${if (debt.note.isNotBlank()) ": " + debt.note else ""}"
+    val noteText = (settlementNote ?: "[Settlement] ${debt.provider}${if (debt.note.isNotBlank()) ": " + debt.note else ""}")
+      .take(MAX_NOTE_LENGTH)
 
     val txId = insertTransaction(
       Transaction(

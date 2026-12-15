@@ -1,5 +1,6 @@
 package com.financetracker.app.ui.entry
 
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -207,6 +208,7 @@ class AddEditTransactionViewModel(
         viewModelScope.launch {
           try {
             if (state.paymentMethod == PaymentMethod.PAYLATER && !state.isEditing) {
+              val dao = checkNotNull(debtDao) { "DebtDao is required for Paylater/Talangan transactions." }
               val debtType = if (state.transactionType == TransactionType.EXPENSE) DebtType.BORROWED else DebtType.LENT
               val debtItem = DebtItem(
                 amount = amount,
@@ -217,7 +219,7 @@ class AddEditTransactionViewModel(
                 note = state.note.trim().take(MAX_NOTE_LENGTH),
                 dueDate = state.dueDateEpochDay
               )
-              debtDao?.insert(debtItem)
+              dao.insert(debtItem)
             } else {
               val transaction = Transaction(
                 id = transactionId ?: 0,
@@ -234,8 +236,12 @@ class AddEditTransactionViewModel(
           } catch (e: CancellationException) {
             throw e
           } catch (e: Exception) {
-            saving = false
+            runCatching { Log.w("AddEditTransactionVM", "Failed to save transaction", e) }
             _uiState.update { it.copy(error = "Failed to save transaction") }
+          } finally {
+            if (!_saved.value) {
+              saving = false
+            }
           }
         }
       }

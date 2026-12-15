@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.financetracker.app.data.entity.RecurringItem
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,12 +49,28 @@ object ReminderScheduler {
     alarmManager.cancel(firePendingIntent(context, itemId))
   }
 
-  fun cancelAll(context: Context, itemIds: List<Long>) {
-    itemIds.forEach { cancel(context, it) }
+  fun cancelAll(context: Context, itemIds: List<Long>): Boolean {
+    var allSucceeded = true
+    itemIds.forEach { itemId ->
+      runCatching { cancel(context, itemId) }
+        .onFailure { e ->
+          allSucceeded = false
+          Log.w("ReminderScheduler", "Failed to cancel alarm for item $itemId", e)
+        }
+    }
+    return allSucceeded
   }
 
-  fun rescheduleAll(context: Context, items: List<RecurringItem>) {
-    items.forEach { schedule(context, it) }
+  fun rescheduleAll(context: Context, items: List<RecurringItem>): Boolean {
+    var allSucceeded = true
+    items.forEach { item ->
+      runCatching { schedule(context, item) }
+        .onFailure { e ->
+          allSucceeded = false
+          Log.w("ReminderScheduler", "Failed to schedule alarm for item ${item.id}", e)
+        }
+    }
+    return allSucceeded
   }
 
   private fun firePendingIntent(context: Context, itemId: Long): PendingIntent {

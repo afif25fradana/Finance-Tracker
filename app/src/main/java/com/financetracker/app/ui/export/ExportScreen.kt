@@ -85,6 +85,7 @@ fun ExportRoute(onBack: () -> Unit) {
     onFromChange = viewModel::onFromChange,
     onToChange = viewModel::onToChange,
     onFormatChange = viewModel::onFormatChange,
+    onValidateDateRange = viewModel::validateDateRange,
     onExport = viewModel::export
   )
 }
@@ -99,6 +100,7 @@ private fun ExportScreen(
   onFromChange: (Long) -> Unit,
   onToChange: (Long) -> Unit,
   onFormatChange: (ExportFormat) -> Unit,
+  onValidateDateRange: () -> Boolean,
   onExport: (Uri) -> Unit
 ) {
   var pickerTarget by rememberSaveable { mutableStateOf<PickerTarget?>(null) }
@@ -207,24 +209,32 @@ private fun ExportScreen(
           Surface(
             modifier = Modifier
               .fillMaxWidth()
-              .clickable {
-                saveLauncher.launch(state.suggestedFileName)
+              .clickable(enabled = !state.isExporting) {
+                if (onValidateDateRange()) {
+                  saveLauncher.launch(state.suggestedFileName)
+                }
               },
             shape = RoundedCornerShape(2.dp),
-            color = SignalPositive
+            color = if (state.isExporting) TermPanel else SignalPositive,
+            border = if (state.isExporting) BorderStroke(1.dp, TermBorder) else null
           ) {
             Row(
               modifier = Modifier.padding(vertical = 10.dp),
               horizontalArrangement = Arrangement.Center,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Icon(Icons.Default.Save, contentDescription = null, tint = TermBg, modifier = Modifier.size(14.dp))
+              Icon(
+                Icons.Default.Save,
+                contentDescription = null,
+                tint = if (state.isExporting) TermMuted else TermBg,
+                modifier = Modifier.size(14.dp)
+              )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = "Export ${state.format.label}",
+                text = if (state.isExporting) "Exporting..." else "Export ${state.format.label}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = TermBg
+                color = if (state.isExporting) TermMuted else TermBg
               )
             }
           }

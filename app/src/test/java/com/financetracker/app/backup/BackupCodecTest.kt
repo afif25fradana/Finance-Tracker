@@ -208,4 +208,57 @@ class BackupCodecTest {
 
     assertTrue(r.field.contains("date"))
   }
+
+  private fun validJsonWithDebt(debtEntry: String): String = """
+    {
+      "schemaVersion": 2,
+      "appVersion": "1.0",
+      "currency": "IDR",
+      "createdAt": "2026-09-11T00:00:00Z",
+      "categories": [
+        { "id": 1, "name": "Groceries", "type": "EXPENSE", "color": 255, "icon": "shopping_cart", "isDefault": true }
+      ],
+      "transactions": [],
+      "recurringItems": [],
+      "debtItems": [ $debtEntry ]
+    }
+  """.trimIndent()
+
+  @Test
+  fun decode_debtItemWithNullSettlementFields_isValid() {
+    val json = validJsonWithDebt(
+      """{ "id": 1, "amount": 50000, "type": "BORROWED", "status": "UNPAID", "categoryId": 1, "provider": "Bank", "note": "loan", "dueDate": 20000, "settledDate": null, "settlementTxId": null }"""
+    )
+    assertTrue(BackupCodec.decode(json) is BackupResult.Valid)
+  }
+
+  @Test
+  fun decode_debtItemWithIntegerSettlementFields_isValid() {
+    val json = validJsonWithDebt(
+      """{ "id": 1, "amount": 50000, "type": "BORROWED", "status": "SETTLED", "categoryId": 1, "provider": "Bank", "note": "loan", "dueDate": 20000, "settledDate": 20010, "settlementTxId": 7 }"""
+    )
+    assertTrue(BackupCodec.decode(json) is BackupResult.Valid)
+  }
+
+  @Test
+  fun decode_debtItemWithNonIntegerSettledDate_isInvalid() {
+    listOf("20010.0", "\"20010\"", "true").forEach { badValue ->
+      val json = validJsonWithDebt(
+        """{ "id": 1, "amount": 50000, "type": "BORROWED", "status": "SETTLED", "categoryId": 1, "provider": "Bank", "note": "loan", "dueDate": 20000, "settledDate": $badValue, "settlementTxId": 7 }"""
+      )
+      val r = invalid(BackupCodec.decode(json))
+      assertEquals("debtItems[0].settledDate", r.field)
+    }
+  }
+
+  @Test
+  fun decode_debtItemWithNonIntegerSettlementTxId_isInvalid() {
+    listOf("7.5", "\"7\"", "false").forEach { badValue ->
+      val json = validJsonWithDebt(
+        """{ "id": 1, "amount": 50000, "type": "BORROWED", "status": "SETTLED", "categoryId": 1, "provider": "Bank", "note": "loan", "dueDate": 20000, "settledDate": 20010, "settlementTxId": $badValue }"""
+      )
+      val r = invalid(BackupCodec.decode(json))
+      assertEquals("debtItems[0].settlementTxId", r.field)
+    }
+  }
 }

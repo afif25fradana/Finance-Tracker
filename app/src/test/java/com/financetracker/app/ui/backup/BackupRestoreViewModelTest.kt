@@ -3,6 +3,8 @@ package com.financetracker.app.ui.backup
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import com.financetracker.app.backup.BackupCategory
 import com.financetracker.app.backup.BackupCodec
 import com.financetracker.app.backup.BackupFile
@@ -20,9 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -42,6 +42,7 @@ import java.io.ByteArrayOutputStream
 
 import android.app.AlarmManager
 import com.financetracker.app.reminder.ReminderScheduler
+import com.financetracker.app.reminder.ReminderSchedulerTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -125,11 +126,12 @@ class BackupRestoreViewModelTest {
 
   @After
   fun tearDown() {
+    ReminderSchedulerTest.ThrowingAlarmManagerShadow.throwOnRequestCode = null
     Dispatchers.resetMain()
   }
 
   @Test
-  fun confirmRestore_cancelsAlarmsBeforeReplacingDatabase() = runTest(testDispatcher) {
+  fun confirmRestore_replacesDatabaseBeforeUpdatingAlarms() = runTest(testDispatcher) {
     val executionLog = mutableListOf<String>()
     val dao = FakeBackupDao(executionLog).apply {
       existingRecurring.add(RecurringItem(101L, 1L, 100_000L, RecurringFrequency.MONTHLY, 20010L))
@@ -169,15 +171,17 @@ class BackupRestoreViewModelTest {
     assertEquals(listOf(101L, 102L), cancelledAlarmIds)
     assertEquals(listOf(100L), rescheduledAlarmItems?.map { it.id })
 
-    // Verify ordering: cancelReminders BEFORE replaceAll, and replaceAll BEFORE rescheduleReminders
+    val fetchIdx = executionLog.indexOf("getAllRecurringOnce")
     val cancelIdx = executionLog.indexOfFirst { it.startsWith("cancelReminders") }
     val replaceIdx = executionLog.indexOf("replaceAll")
     val rescheduleIdx = executionLog.indexOfFirst { it.startsWith("rescheduleReminders") }
 
+    assertTrue("getAllRecurringOnce must execute", fetchIdx != -1)
     assertTrue("cancelReminders must execute", cancelIdx != -1)
     assertTrue("replaceAll must execute", replaceIdx != -1)
     assertTrue("rescheduleReminders must execute", rescheduleIdx != -1)
-    assertTrue("Alarm cancellation must run before DB replace", cancelIdx < replaceIdx)
+    assertTrue("Recurring IDs must be fetched before DB replace", fetchIdx < replaceIdx)
+    assertTrue("DB replace must run before alarm cancellation", replaceIdx < cancelIdx)
     assertTrue("DB replace must run before alarm rescheduling", replaceIdx < rescheduleIdx)
 
     assertFalse(restoredState.isError)
@@ -186,16 +190,15 @@ class BackupRestoreViewModelTest {
   }
 
   @Test
-  fun confirmRestore_completesUnderSimulatedCancellationPressure_viaNonCancellable() = runTest(testDispatcher) {
+  fun confirmRestore_whenViewModelScopeCancelledMidRestore_completesReplaceAllAndResetsIsWorking() = runTest(testDispatcher) {
     val dao = FakeBackupDao()
-    var replaceAllStarted = false
+    val replaceAllStarted = CompletableDeferred<Unit>()
+    val releaseReplaceAll = CompletableDeferred<Unit>()
     var replaceAllCompleted = false
-    var contextActiveDuringReplace: Boolean? = null
 
     dao.onReplaceAllHook = {
-      replaceAllStarted = true
-      // Context should still be active even if parent coroutine scope is cancelled, due to NonCancellable
-      contextActiveDuringReplace = currentCoroutineContext().isActive
+      replaceAllStarted.complete(Unit)
+      releaseReplaceAll.await()
       replaceAllCompleted = true
     }
 
@@ -214,13 +217,18 @@ class BackupRestoreViewModelTest {
     assertNotNull(pickedState.pendingRestore)
 
     viewModel.confirmRestore()
-    val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
+    replaceAllStarted.await()
+    assertTrue(viewModel.uiState.value.isWorking)
 
-    assertTrue("replaceAll should have started", replaceAllStarted)
+    // Cancel viewModelScope while replaceAll() is suspended mid-restore
+    viewModel.viewModelScope.cancel()
+    releaseReplaceAll.complete(Unit)
+    advanceUntilIdle()
+
     assertTrue("replaceAll should have completed under NonCancellable", replaceAllCompleted)
-    assertEquals(true, contextActiveDuringReplace)
     assertEquals(1, dao.replacedCategories.size)
     assertEquals(1, dao.replacedTransactions.size)
+    assertFalse("isWorking must reset to false after cancellation", viewModel.uiState.value.isWorking)
   }
 
   @Test
@@ -317,6 +325,117 @@ class BackupRestoreViewModelTest {
 
     assertTrue(errorState.isError)
     assertNull(errorState.pendingRestore)
-    assertNotNull(errorState.message)
+    assertEquals("Selected file exceeds maximum backup size of 10 MB.", errorState.message)
+  }
+
+  @Test
+  fun onRestoreFilePicked_whenOpenStreamReturnsNull_preservesExactMessage() = runTest(testDispatcher) {
+    val viewModel = BackupRestoreViewModel(
+      context = dummyContext,
+      backupDao = FakeBackupDao(),
+      openInputStream = { null }
+    )
+
+    viewModel.onRestoreFilePicked(dummyUri)
+    val errorState = viewModel.uiState.first { !it.isWorking && it.message != null }
+
+    assertTrue(errorState.isError)
+    assertEquals("Could not open the selected file.", errorState.message)
+  }
+
+  @Test
+  fun createBackup_whenOpenOutputStreamReturnsNull_resetsIsWorkingAndSetsError() = runTest(testDispatcher) {
+    val viewModel = BackupRestoreViewModel(
+      context = RuntimeEnvironment.getApplication(),
+      backupDao = FakeBackupDao(),
+      openOutputStream = { null }
+    )
+
+    viewModel.createBackup(dummyUri)
+    val errorState = viewModel.uiState.first { !it.isWorking && it.message != null }
+
+    assertFalse(errorState.isWorking)
+    assertTrue(errorState.isError)
+    assertEquals("Could not open the selected file for writing.", errorState.message)
+  }
+
+  @Test
+  fun confirmRestore_whenAlarmRescheduleFails_surfacesWarningWithoutError() = runTest(testDispatcher) {
+    val dao = FakeBackupDao()
+    val restorer = BackupRestorer(
+      backupDao = dao,
+      rescheduleReminders = { throw SecurityException("Exact alarm permission denied") }
+    )
+    val validJson = sampleValidJson()
+    val viewModel = BackupRestoreViewModel(
+      context = dummyContext,
+      backupDao = dao,
+      restorer = restorer,
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+    )
+
+    viewModel.onRestoreFilePicked(dummyUri)
+    viewModel.uiState.first { !it.isWorking && it.pendingRestore != null }
+
+    viewModel.confirmRestore()
+    val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
+
+    assertFalse(restoredState.isError)
+    assertTrue(restoredState.message!!.contains("Restore completed"))
+    assertTrue(restoredState.message!!.contains("alarm", ignoreCase = true))
+  }
+
+  @Test
+  @Config(sdk = [34], shadows = [ReminderSchedulerTest.ThrowingAlarmManagerShadow::class])
+  fun defaultRestorerWiring_whenRescheduleThrows_surfacesWarningWithoutError() = runTest(testDispatcher) {
+    val context = RuntimeEnvironment.getApplication()
+    ReminderSchedulerTest.ThrowingAlarmManagerShadow.throwOnRequestCode = 100
+
+    val dao = FakeBackupDao()
+    val validJson = sampleValidJson()
+    val viewModel = BackupRestoreViewModel(
+      context = context,
+      backupDao = dao,
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+    )
+
+    viewModel.onRestoreFilePicked(dummyUri)
+    viewModel.uiState.first { !it.isWorking && it.pendingRestore != null }
+
+    viewModel.confirmRestore()
+    val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
+
+    assertFalse(restoredState.isError)
+    assertTrue(restoredState.message!!.contains("Restore completed"))
+    assertTrue(restoredState.message!!.contains("Reminder alarms could not be updated."))
+  }
+
+  @Test
+  @Config(sdk = [34], shadows = [ReminderSchedulerTest.ThrowingAlarmManagerShadow::class])
+  fun defaultRestorerWiring_whenCancelThrows_surfacesWarningWithoutError() = runTest(testDispatcher) {
+    val context = RuntimeEnvironment.getApplication()
+    val existingItem = RecurringItem(999L, 1L, 100_000L, RecurringFrequency.WEEKLY, 20010L)
+    ReminderScheduler.schedule(context, existingItem)
+    ReminderSchedulerTest.ThrowingAlarmManagerShadow.throwOnRequestCode = 999
+
+    val dao = FakeBackupDao().apply {
+      existingRecurring.add(existingItem)
+    }
+    val validJson = sampleValidJson()
+    val viewModel = BackupRestoreViewModel(
+      context = context,
+      backupDao = dao,
+      openInputStream = { ByteArrayInputStream(validJson.toByteArray(Charsets.UTF_8)) }
+    )
+
+    viewModel.onRestoreFilePicked(dummyUri)
+    viewModel.uiState.first { !it.isWorking && it.pendingRestore != null }
+
+    viewModel.confirmRestore()
+    val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
+
+    assertFalse(restoredState.isError)
+    assertTrue(restoredState.message!!.contains("Restore completed"))
+    assertTrue(restoredState.message!!.contains("Reminder alarms could not be updated."))
   }
 }

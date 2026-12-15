@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -50,8 +51,16 @@ class BackupRestoreViewModel(
   private val appContext = context.applicationContext
   private val restorer: BackupRestorer = restorer ?: BackupRestorer(
     backupDao = backupDao,
-    rescheduleReminders = { items -> ReminderScheduler.rescheduleAll(appContext, items) },
-    cancelReminders = { ids -> ReminderScheduler.cancelAll(appContext, ids) }
+    rescheduleReminders = { items ->
+      if (!ReminderScheduler.rescheduleAll(appContext, items)) {
+        throw IllegalStateException("Reminder alarm update failed")
+      }
+    },
+    cancelReminders = { ids ->
+      if (!ReminderScheduler.cancelAll(appContext, ids)) {
+        throw IllegalStateException("Reminder alarm update failed")
+      }
+    }
   )
   private val openInputStream: (Uri) -> InputStream? =
     openInputStream ?: { uri -> appContext.contentResolver.openInputStream(uri) }
@@ -77,6 +86,8 @@ class BackupRestoreViewModel(
   fun suggestedFileName(): String =
     "FinanceTrack_Backup_${LocalDateTime.now().format(FILE_NAME_FORMATTER)}.json"
 
+  private class UserFacingBackupException(message: String) : IllegalStateException(message)
+
   fun createBackup(uri: Uri) {
     if (_uiState.value.isWorking) return
     viewModelScope.launch {
@@ -97,14 +108,13 @@ class BackupRestoreViewModel(
         )
         withContext(Dispatchers.IO) {
           openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-            ?: throw IllegalStateException("Could not open the selected file for writing.")
+            ?: throw UserFacingBackupException("Could not open the selected file for writing.")
         }
         val msg = "Backup created: ${transactions.size} transaction(s)."
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, false)
         _uiState.update {
           it.copy(
-            isWorking = false,
             message = msg,
             isError = false
           )
@@ -112,12 +122,19 @@ class BackupRestoreViewModel(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        val msg = "Backup failed. Could not write backup file."
+        runCatching { Log.w("BackupRestoreViewModel", "Backup creation failed", e) }
+        val msg = if (e is UserFacingBackupException) {
+          e.message!!
+        } else {
+          "Backup failed. Could not write backup file."
+        }
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, true)
         _uiState.update {
-          it.copy(isWorking = false, message = msg, isError = true)
+          it.copy(message = msg, isError = true)
         }
+      } finally {
+        _uiState.update { it.copy(isWorking = false) }
       }
     }
   }
@@ -129,13 +146,13 @@ class BackupRestoreViewModel(
       try {
         val result = withContext(Dispatchers.IO) {
           openInputStream(uri)?.use { stream ->
-            val boundedStream = object : java.io.InputStream() {
+            val boundedStream = object : InputStream() {
               private var total = 0
               override fun read(): Int {
                 val r = stream.read()
                 if (r != -1) {
                   total++
-                  if (total > MAX_BACKUP_BYTES) throw IllegalStateException("Selected file exceeds maximum backup size of 10 MB.")
+                  if (total > MAX_BACKUP_BYTES) throw UserFacingBackupException("Selected file exceeds maximum backup size of 10 MB.")
                 }
                 return r
               }
@@ -143,33 +160,40 @@ class BackupRestoreViewModel(
                 val r = stream.read(b, off, len)
                 if (r != -1) {
                   total += r
-                  if (total > MAX_BACKUP_BYTES) throw IllegalStateException("Selected file exceeds maximum backup size of 10 MB.")
+                  if (total > MAX_BACKUP_BYTES) throw UserFacingBackupException("Selected file exceeds maximum backup size of 10 MB.")
                 }
                 return r
               }
             }
             restorer.validateFromStream(boundedStream)
-          } ?: throw IllegalStateException("Could not open the selected file.")
+          } ?: throw UserFacingBackupException("Could not open the selected file.")
         }
         when (result) {
           is BackupResult.Valid ->
-            _uiState.update { it.copy(isWorking = false, pendingRestore = result.file) }
+            _uiState.update { it.copy(pendingRestore = result.file) }
           is BackupResult.Invalid -> {
             val msg = result.displayMessage()
             savedStateHandle?.set(KEY_MESSAGE, msg)
             savedStateHandle?.set(KEY_IS_ERROR, true)
-            _uiState.update { it.copy(isWorking = false, message = msg, isError = true) }
+            _uiState.update { it.copy(message = msg, isError = true) }
           }
         }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        val msg = "Could not read the file: Invalid or unreadable file."
+        runCatching { Log.w("BackupRestoreViewModel", "Failed to read restore file", e) }
+        val msg = if (e is UserFacingBackupException) {
+          e.message!!
+        } else {
+          "Could not read the file: Invalid or unreadable file."
+        }
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, true)
         _uiState.update {
-          it.copy(isWorking = false, message = msg, isError = true)
+          it.copy(message = msg, isError = true)
         }
+      } finally {
+        _uiState.update { it.copy(isWorking = false) }
       }
     }
   }
@@ -179,25 +203,37 @@ class BackupRestoreViewModel(
     if (_uiState.value.isWorking) return
     viewModelScope.launch {
       _uiState.update { it.copy(isWorking = true, pendingRestore = null, message = null) }
-      when (val result = withContext(Dispatchers.IO) { restorer.restore(file) }) {
-        is BackupResult.Valid -> {
-          val msg = "Restore completed. ${file.transactions.size} transactions restored."
-          savedStateHandle?.set(KEY_MESSAGE, msg)
-          savedStateHandle?.set(KEY_IS_ERROR, false)
-          _uiState.update {
-            it.copy(
-              isWorking = false,
-              message = msg,
-              isError = false
-            )
+      try {
+        when (val result = withContext(Dispatchers.IO + NonCancellable) { restorer.restore(file) }) {
+          is BackupResult.Valid -> {
+            val baseMsg = "Restore completed. ${file.transactions.size} transactions restored."
+            val msg = if (result.warning != null) "$baseMsg Warning: ${result.warning}" else baseMsg
+            savedStateHandle?.set(KEY_MESSAGE, msg)
+            savedStateHandle?.set(KEY_IS_ERROR, false)
+            _uiState.update {
+              it.copy(
+                message = msg,
+                isError = false
+              )
+            }
+          }
+          is BackupResult.Invalid -> {
+            val msg = result.displayMessage()
+            savedStateHandle?.set(KEY_MESSAGE, msg)
+            savedStateHandle?.set(KEY_IS_ERROR, true)
+            _uiState.update { it.copy(message = msg, isError = true) }
           }
         }
-        is BackupResult.Invalid -> {
-          val msg = result.displayMessage()
-          savedStateHandle?.set(KEY_MESSAGE, msg)
-          savedStateHandle?.set(KEY_IS_ERROR, true)
-          _uiState.update { it.copy(isWorking = false, message = msg, isError = true) }
-        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        runCatching { Log.w("BackupRestoreViewModel", "Restore failed", e) }
+        val msg = "The restore could not be completed."
+        savedStateHandle?.set(KEY_MESSAGE, msg)
+        savedStateHandle?.set(KEY_IS_ERROR, true)
+        _uiState.update { it.copy(message = msg, isError = true) }
+      } finally {
+        _uiState.update { it.copy(isWorking = false) }
       }
     }
   }

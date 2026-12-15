@@ -23,7 +23,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 class ReminderReceiver @JvmOverloads constructor(
   private val coroutineContext: CoroutineContext = Dispatchers.IO,
@@ -42,7 +44,11 @@ class ReminderReceiver @JvmOverloads constructor(
         val pendingResult = goAsync()
         lastJob = receiverScope.launch {
           try {
-            onReminderFired(context.applicationContext, itemId)
+            withTimeout(8_000L) {
+              onReminderFired(context.applicationContext, itemId)
+            }
+          } catch (e: TimeoutCancellationException) {
+            Log.e("ReminderReceiver", "Timed out processing reminder $itemId", e)
           } catch (e: CancellationException) {
             throw e
           } catch (e: Throwable) {
@@ -58,10 +64,15 @@ class ReminderReceiver @JvmOverloads constructor(
         val pendingResult = goAsync()
         lastJob = receiverScope.launch {
           try {
-            val items = dbProvider(context.applicationContext)
-              .recurringItemDao()
-              .getAllOnce()
-            runCatching { ReminderScheduler.rescheduleAll(context.applicationContext, items) }
+            withTimeout(8_000L) {
+              val items = dbProvider(context.applicationContext)
+                .recurringItemDao()
+                .getAllOnce()
+              runCatching { ReminderScheduler.rescheduleAll(context.applicationContext, items) }
+                .onFailure { e -> Log.w("ReminderReceiver", "Failed to reschedule reminders", e) }
+            }
+          } catch (e: TimeoutCancellationException) {
+            Log.e("ReminderReceiver", "Timed out processing reschedule intent", e)
           } catch (e: CancellationException) {
             throw e
           } catch (e: Throwable) {
@@ -80,7 +91,8 @@ class ReminderReceiver @JvmOverloads constructor(
     val db = dbProvider(context)
     val item = db.recurringItemDao().getByIdOnce(itemId)
     if (item == null) {
-      ReminderScheduler.cancel(context, itemId)
+      runCatching { ReminderScheduler.cancel(context, itemId) }
+        .onFailure { e -> Log.w("ReminderReceiver", "Failed to cancel missing reminder $itemId", e) }
       return
     }
 
@@ -104,7 +116,7 @@ class ReminderReceiver @JvmOverloads constructor(
       try {
         NotificationManagerCompat.from(context).notify(itemId.toInt(), notification)
       } catch (e: SecurityException) {
-        // Notification permission revoked or missing at runtime
+        Log.w("ReminderReceiver", "Notification permission missing when posting reminder $itemId", e)
       }
     }
 
@@ -112,6 +124,7 @@ class ReminderReceiver @JvmOverloads constructor(
     val advanced = item.copy(nextDueDate = nextDue)
     db.recurringItemDao().update(advanced)
     runCatching { ReminderScheduler.schedule(context, advanced) }
+      .onFailure { e -> Log.w("ReminderReceiver", "Failed to schedule next reminder $itemId", e) }
   }
 
   private fun canPostNotifications(context: Context): Boolean =

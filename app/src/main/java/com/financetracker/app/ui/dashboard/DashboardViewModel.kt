@@ -1,5 +1,6 @@
 package com.financetracker.app.ui.dashboard
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.CategoryDao
@@ -8,6 +9,8 @@ import com.financetracker.app.data.dao.TransactionDao
 import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.DebtStatus
 import com.financetracker.app.data.entity.DebtType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import com.financetracker.app.data.entity.TransactionType
@@ -65,7 +68,8 @@ data class DashboardUiState(
   val cashflow: List<CashflowPoint> = emptyList(),
   val categories: List<CategorySlice> = emptyList(),
   val recent: List<TransactionRow> = emptyList(),
-  val unpaidDebts: List<DebtRow> = emptyList()
+  val unpaidDebts: List<DebtRow> = emptyList(),
+  val errorMessage: String? = null
 )
 
 class DashboardViewModel(
@@ -74,12 +78,15 @@ class DashboardViewModel(
   private val debtDao: DebtDao? = null
 ) : ViewModel() {
 
+  private val _errorMessage = MutableStateFlow<String?>(null)
+
   val uiState: StateFlow<DashboardUiState> =
     combine(
       transactionDao.getAll(),
       categoryDao.getAll(),
-      debtDao?.getUnpaid() ?: flowOf(emptyList())
-    ) { transactions, categories, unpaidDebts ->
+      debtDao?.getUnpaid() ?: flowOf(emptyList()),
+      _errorMessage
+    ) { transactions, categories, unpaidDebts, errorMessage ->
       val byId = categories.associateBy { it.id }
       val today = LocalDate.ofEpochDay(todayEpochDay())
       val thisMonth = YearMonth.from(today)
@@ -173,14 +180,33 @@ class DashboardViewModel(
         cashflow = cashflow,
         categories = categories,
         recent = recent,
-        unpaidDebts = debtRows
+        unpaidDebts = debtRows,
+        errorMessage = errorMessage
       )
     }.flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
 
+  fun dismissError() {
+    _errorMessage.value = null
+  }
+
   fun settleDebt(debtId: Long, date: Long = todayEpochDay(), note: String? = null) {
     viewModelScope.launch {
-      debtDao?.settleDebt(debtId, date, note)
+      try {
+        val dao = debtDao ?: run {
+          _errorMessage.value = "Could not settle debt: debt tracking is unavailable."
+          return@launch
+        }
+        val txId = dao.settleDebt(debtId, date, note)
+        if (txId < 0L) {
+          _errorMessage.value = "Could not settle debt. Please try again."
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        runCatching { Log.w("DashboardViewModel", "Failed to settle debt $debtId", e) }
+        _errorMessage.value = "Failed to settle debt."
+      }
     }
   }
 }

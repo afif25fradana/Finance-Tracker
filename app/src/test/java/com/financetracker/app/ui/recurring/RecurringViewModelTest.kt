@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -61,7 +62,7 @@ class RecurringViewModelTest {
     override suspend fun deleteById(id: Long) {}
   }
 
-  private class FakeRecurringItemDao(items: List<RecurringItem> = emptyList()) : RecurringItemDao {
+  private open class FakeRecurringItemDao(items: List<RecurringItem> = emptyList()) : RecurringItemDao {
     val flow = MutableStateFlow(items)
     val inserted = mutableListOf<RecurringItem>()
     val updated = mutableListOf<RecurringItem>()
@@ -243,7 +244,7 @@ class RecurringViewModelTest {
   }
 
   @Test
-  fun add_whenScheduleReminderThrowsException_doesNotCrash() = runTest(testDispatcher) {
+  fun add_whenScheduleReminderThrowsException_surfacesWarningAndKeepsInsertedItem() = runTest(testDispatcher) {
     val recDao = FakeRecurringItemDao()
     val catDao = FakeCategoryDao()
 
@@ -254,6 +255,7 @@ class RecurringViewModelTest {
       scheduleReminder = { _, _ -> throw RuntimeException("AlarmManager failed") },
       cancelReminder = { _, _ -> }
     )
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
     viewModel.add(
       amount = 500_000L,
@@ -261,8 +263,126 @@ class RecurringViewModelTest {
       frequency = RecurringFrequency.MONTHLY,
       nextDueDate = 20100L
     )
-    advanceUntilIdle()
+    val state = viewModel.uiState.first { it.warningMessage != null }
 
     assertEquals(1, recDao.inserted.size)
+    assertNotNull(state.warningMessage)
+    assertNull(state.errorMessage)
+
+    viewModel.dismissMessage()
+    val cleared = viewModel.uiState.first { it.warningMessage == null }
+    assertNull(cleared.warningMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun update_whenScheduleReminderThrowsException_surfacesWarning() = runTest(testDispatcher) {
+    val existing = RecurringItem(15L, 1L, 100_000L, RecurringFrequency.WEEKLY, 20000L)
+    val recDao = FakeRecurringItemDao(listOf(existing))
+    val viewModel = RecurringViewModel(
+      context = dummyContext,
+      recurringItemDao = recDao,
+      categoryDao = FakeCategoryDao(),
+      scheduleReminder = { _, _ -> throw SecurityException("Alarm denied") },
+      cancelReminder = { _, _ -> }
+    )
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.update(existing, 150_000L, 1L, RecurringFrequency.MONTHLY, 20030L)
+    val state = viewModel.uiState.first { it.warningMessage != null }
+
+    assertEquals(1, recDao.updated.size)
+    assertNotNull(state.warningMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun delete_whenCancelReminderThrowsException_surfacesWarning() = runTest(testDispatcher) {
+    val existing = RecurringItem(25L, 1L, 200_000L, RecurringFrequency.MONTHLY, 20000L)
+    val recDao = FakeRecurringItemDao(listOf(existing))
+    val viewModel = RecurringViewModel(
+      context = dummyContext,
+      recurringItemDao = recDao,
+      categoryDao = FakeCategoryDao(),
+      scheduleReminder = { _, _ -> },
+      cancelReminder = { _, _ -> throw RuntimeException("Cancel failed") }
+    )
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.delete(existing)
+    val state = viewModel.uiState.first { it.warningMessage != null }
+
+    assertEquals(1, recDao.deleted.size)
+    assertNotNull(state.warningMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun add_whenDaoThrows_setsErrorMessageAndDoesNotSchedule() = runTest(testDispatcher) {
+    val throwingDao = object : FakeRecurringItemDao() {
+      override suspend fun insert(item: RecurringItem): Long {
+        throw RuntimeException("DB insert failed")
+      }
+    }
+    var scheduled = false
+    val viewModel = RecurringViewModel(
+      context = dummyContext,
+      recurringItemDao = throwingDao,
+      categoryDao = FakeCategoryDao(),
+      scheduleReminder = { _, _ -> scheduled = true },
+      cancelReminder = { _, _ -> }
+    )
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.add(500_000L, 2L, RecurringFrequency.MONTHLY, 20100L)
+    val state = viewModel.uiState.first { it.errorMessage != null }
+
+    assertNotNull(state.errorMessage)
+    assertTrue(!scheduled)
+    collector.cancel()
+  }
+
+  @Test
+  fun update_whenDaoThrows_setsErrorMessage() = runTest(testDispatcher) {
+    val existing = RecurringItem(15L, 1L, 100_000L, RecurringFrequency.WEEKLY, 20000L)
+    val throwingDao = object : FakeRecurringItemDao(listOf(existing)) {
+      override suspend fun update(item: RecurringItem) {
+        throw RuntimeException("DB update failed")
+      }
+    }
+    val viewModel = RecurringViewModel(
+      context = dummyContext,
+      recurringItemDao = throwingDao,
+      categoryDao = FakeCategoryDao()
+    )
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.update(existing, 150_000L, 1L, RecurringFrequency.MONTHLY, 20030L)
+    val state = viewModel.uiState.first { it.errorMessage != null }
+
+    assertNotNull(state.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun delete_whenDaoThrows_setsErrorMessage() = runTest(testDispatcher) {
+    val existing = RecurringItem(25L, 1L, 200_000L, RecurringFrequency.MONTHLY, 20000L)
+    val throwingDao = object : FakeRecurringItemDao(listOf(existing)) {
+      override suspend fun delete(item: RecurringItem) {
+        throw RuntimeException("DB delete failed")
+      }
+    }
+    val viewModel = RecurringViewModel(
+      context = dummyContext,
+      recurringItemDao = throwingDao,
+      categoryDao = FakeCategoryDao()
+    )
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.delete(existing)
+    val state = viewModel.uiState.first { it.errorMessage != null }
+
+    assertNotNull(state.errorMessage)
+    collector.cancel()
   }
 }

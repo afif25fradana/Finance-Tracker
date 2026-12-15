@@ -2,6 +2,7 @@ package com.financetracker.app.ui.export
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,16 +11,17 @@ import com.financetracker.app.export.exportToCsv
 import com.financetracker.app.export.exportToJson
 import com.financetracker.app.ui.components.epochDayToIso
 import com.financetracker.app.ui.components.todayEpochDay
+import java.io.IOException
+import java.io.OutputStream
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.OutputStream
-import java.time.LocalDate
 
 enum class ExportFormat(val label: String, val mime: String, val extension: String) {
   CSV("CSV", "text/csv", "csv"),
@@ -30,6 +32,7 @@ data class ExportUiState(
   val fromEpochDay: Long = LocalDate.now().withDayOfMonth(1).toEpochDay(),
   val toEpochDay: Long = todayEpochDay(),
   val format: ExportFormat = ExportFormat.CSV,
+  val isExporting: Boolean = false,
   val message: String? = null,
   val isError: Boolean = false
 ) {
@@ -77,13 +80,23 @@ class ExportViewModel(
     _uiState.update { it.copy(format = format, message = null) }
   }
 
-  fun export(uri: Uri) {
+  private class UserFacingExportException(message: String) : IllegalStateException(message)
+
+  fun validateDateRange(): Boolean {
     val state = _uiState.value
     if (state.fromEpochDay > state.toEpochDay) {
-      _uiState.update { state.copy(message = "From date must be on or before To date.", isError = true) }
-      return
+      _uiState.update { it.copy(message = "From date must be on or before To date.", isError = true) }
+      return false
     }
+    return true
+  }
+
+  fun export(uri: Uri) {
+    if (_uiState.value.isExporting) return
+    if (!validateDateRange()) return
+    val state = _uiState.value
     viewModelScope.launch {
+      _uiState.update { it.copy(isExporting = true, message = null, isError = false) }
       try {
         val rows = withContext(Dispatchers.IO) {
           val rows = transactionDao.getBetweenOnce(state.fromEpochDay, state.toEpochDay)
@@ -92,15 +105,24 @@ class ExportViewModel(
             ExportFormat.JSON -> exportToJson(rows)
           }
           openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-            ?: throw IllegalStateException("Could not open output file")
+            ?: throw UserFacingExportException("Export failed. Could not open destination file.")
           rows
         }
         val noun = if (rows.size == 1) "transaction" else "transactions"
         _uiState.update { it.copy(message = "Exported ${rows.size} $noun.", isError = false) }
       } catch (e: CancellationException) {
         throw e
-      } catch (e: Exception) {
+      } catch (e: UserFacingExportException) {
+        runCatching { Log.w("ExportViewModel", "Export failed: ${e.message}", e) }
+        _uiState.update { it.copy(message = e.message, isError = true) }
+      } catch (e: IOException) {
+        runCatching { Log.w("ExportViewModel", "Export I/O failed", e) }
         _uiState.update { it.copy(message = "Export failed. Could not write to destination.", isError = true) }
+      } catch (e: Exception) {
+        runCatching { Log.w("ExportViewModel", "Export failed", e) }
+        _uiState.update { it.copy(message = "Export failed. Could not read transactions.", isError = true) }
+      } finally {
+        _uiState.update { it.copy(isExporting = false) }
       }
     }
   }

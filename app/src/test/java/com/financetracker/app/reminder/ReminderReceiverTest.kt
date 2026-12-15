@@ -4,8 +4,12 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.CompletableDeferred
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import com.financetracker.app.data.AppDatabase
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.RecurringFrequency
@@ -15,7 +19,9 @@ import com.financetracker.app.ui.components.formatRupiah
 import com.financetracker.app.ui.components.todayEpochDay
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -57,11 +63,12 @@ class ReminderReceiverTest {
 
   @After
   fun tearDown() {
+    ThrowingAlarmManagerShadow.shouldThrow = false
     db.close()
   }
 
   @Test
-  fun onReceive_myPackageReplaced_reschedulesAllRecurringItemsFromDatabase() = runTest(testDispatcher) {
+  fun onReceive_myPackageReplaced_reschedulesAllRecurringItemsFromDatabase() = runBlocking {
     val catId = db.categoryDao().insert(
       Category(name = "Bills", type = TransactionType.EXPENSE, color = 0xFF112233, icon = "receipt", isDefault = true)
     )
@@ -69,7 +76,7 @@ class ReminderReceiverTest {
       RecurringItem(categoryId = catId, amount = 150_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20000L)
     )
 
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
     receiver.lastJob?.join()
 
@@ -84,7 +91,7 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_bootCompleted_reschedulesAllRecurringItemsFromDatabase() = runTest(testDispatcher) {
+  fun onReceive_bootCompleted_reschedulesAllRecurringItemsFromDatabase() = runBlocking {
     val catId = db.categoryDao().insert(
       Category(name = "Bills", type = TransactionType.EXPENSE, color = 0xFF112233, icon = "receipt", isDefault = true)
     )
@@ -95,7 +102,7 @@ class ReminderReceiverTest {
       RecurringItem(categoryId = catId, amount = 250_000L, frequency = RecurringFrequency.WEEKLY, nextDueDate = 20010L)
     )
 
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     receiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
     receiver.lastJob?.join()
 
@@ -130,8 +137,8 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_bootCompleted_withNoItems_schedulesNothing() = runTest(testDispatcher) {
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+  fun onReceive_bootCompleted_withNoItems_schedulesNothing() = runBlocking {
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     receiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
     receiver.lastJob?.join()
 
@@ -139,7 +146,7 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_fire_postsNotificationAndAdvancesDueDateAndReschedules() = runTest(testDispatcher) {
+  fun onReceive_fire_postsNotificationAndAdvancesDueDateAndReschedules() = runBlocking {
     Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
     val catId = db.categoryDao().insert(
@@ -150,7 +157,7 @@ class ReminderReceiverTest {
       RecurringItem(categoryId = catId, amount = 150_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = initialDueDate)
     )
 
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, itemId)
     receiver.onReceive(context, intent)
     receiver.lastJob?.join()
@@ -182,7 +189,7 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_fire_whenItemNotFound_cancelsAlarmWithoutPostingNotification() = runTest(testDispatcher) {
+  fun onReceive_fire_whenItemNotFound_cancelsAlarmWithoutPostingNotification() = runBlocking {
     Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
     val nonExistentId = 999L
@@ -192,7 +199,7 @@ class ReminderReceiverTest {
     )
     assertEquals(1, shadowAlarmManager.scheduledAlarms.size)
 
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, nonExistentId)
     receiver.onReceive(context, intent)
     receiver.lastJob?.join()
@@ -202,7 +209,7 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_fire_whenNotificationPermissionDenied_advancesDueDateAndReschedulesWithoutNotification() = runTest(testDispatcher) {
+  fun onReceive_fire_whenNotificationPermissionDenied_advancesDueDateAndReschedulesWithoutNotification() = runBlocking {
     Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
     val catId = db.categoryDao().insert(
@@ -213,7 +220,7 @@ class ReminderReceiverTest {
       RecurringItem(categoryId = catId, amount = 300_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = initialDueDate)
     )
 
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, itemId)
     receiver.onReceive(context, intent)
     receiver.lastJob?.join()
@@ -236,7 +243,7 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_fire_withNegativeItemId_doesNothing() = runTest(testDispatcher) {
+  fun onReceive_fire_withNegativeItemId_doesNothing() = runBlocking {
     val catId = db.categoryDao().insert(
       Category(name = "Health", type = TransactionType.EXPENSE, color = 0xFFAABBCC, icon = "health", isDefault = true)
     )
@@ -245,7 +252,7 @@ class ReminderReceiverTest {
       RecurringItem(categoryId = catId, amount = 75_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = initialDueDate)
     )
 
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, -1L)
     receiver.onReceive(context, intent)
     receiver.lastJob?.join()
@@ -259,7 +266,9 @@ class ReminderReceiverTest {
   }
 
   @Test
-  fun onReceive_fire_whenAlarmManagerThrows_stillUpdatesDatabaseAndFinishes() = runTest(testDispatcher) {
+  @Config(sdk = [34], shadows = [ThrowingAlarmManagerShadow::class])
+  fun onReceive_fire_whenAlarmManagerThrows_stillUpdatesDatabaseAndFinishes() = runBlocking {
+    ThrowingAlarmManagerShadow.shouldThrow = true
     val catId = db.categoryDao().insert(
       Category(name = "Bills", type = TransactionType.EXPENSE, color = 0xFF112233, icon = "receipt", isDefault = true)
     )
@@ -268,8 +277,7 @@ class ReminderReceiverTest {
       RecurringItem(categoryId = catId, amount = 100_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = initialDueDate)
     )
 
-    // Context wrapper or test that runs ReminderReceiver
-    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { db })
+    val receiver = ReminderReceiver(coroutineContext = Dispatchers.IO, dbProvider = { db })
     val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, itemId)
     receiver.onReceive(context, intent)
     receiver.lastJob?.join()
@@ -277,5 +285,90 @@ class ReminderReceiverTest {
     val updatedItem = db.recurringItemDao().getByIdOnce(itemId)
     assertNotNull(updatedItem)
     assertTrue(updatedItem!!.nextDueDate > initialDueDate)
+    assertTrue(receiver.lastJob?.isCompleted == true)
+  }
+
+  @Test
+  fun onReceive_fire_whenWorkExceedsTimeout_abortsAt8SecondsAndFinishesJob() = runTest(testDispatcher) {
+    val neverCompletes = CompletableDeferred<Unit>()
+    val slowDb = object : com.financetracker.app.data.AppDatabase() {
+      override fun categoryDao(): com.financetracker.app.data.dao.CategoryDao = db.categoryDao()
+      override fun transactionDao(): com.financetracker.app.data.dao.TransactionDao = db.transactionDao()
+      override fun debtDao(): com.financetracker.app.data.dao.DebtDao = db.debtDao()
+      override fun backupDao(): com.financetracker.app.data.dao.BackupDao = db.backupDao()
+      override fun recurringItemDao(): com.financetracker.app.data.dao.RecurringItemDao =
+        object : com.financetracker.app.data.dao.RecurringItemDao {
+          override fun getAll() = db.recurringItemDao().getAll()
+          override suspend fun getAllOnce() = db.recurringItemDao().getAllOnce()
+          override suspend fun getByIdOnce(id: Long): RecurringItem? {
+            neverCompletes.await()
+            return null
+          }
+          override suspend fun insert(item: RecurringItem) = 0L
+          override suspend fun update(item: RecurringItem) {}
+          override suspend fun delete(item: RecurringItem) {}
+        }
+      override fun createOpenHelper(config: androidx.room.DatabaseConfiguration) =
+        throw UnsupportedOperationException()
+      override fun createInvalidationTracker() = db.invalidationTracker
+      override fun clearAllTables() {}
+    }
+
+    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { slowDb })
+    val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, 42L)
+    receiver.onReceive(context, intent)
+
+    testDispatcher.scheduler.advanceTimeBy(8_500L)
+    testDispatcher.scheduler.runCurrent()
+
+    assertTrue("lastJob must complete when 8s timeout triggers", receiver.lastJob?.isCompleted == true)
+  }
+
+  @Test
+  fun onReceive_bootCompleted_whenWorkExceedsTimeout_abortsAt8SecondsAndFinishesJob() = runTest(testDispatcher) {
+    val neverCompletes = CompletableDeferred<Unit>()
+    val slowDb = object : com.financetracker.app.data.AppDatabase() {
+      override fun categoryDao(): com.financetracker.app.data.dao.CategoryDao = db.categoryDao()
+      override fun transactionDao(): com.financetracker.app.data.dao.TransactionDao = db.transactionDao()
+      override fun debtDao(): com.financetracker.app.data.dao.DebtDao = db.debtDao()
+      override fun backupDao(): com.financetracker.app.data.dao.BackupDao = db.backupDao()
+      override fun recurringItemDao(): com.financetracker.app.data.dao.RecurringItemDao =
+        object : com.financetracker.app.data.dao.RecurringItemDao {
+          override fun getAll() = db.recurringItemDao().getAll()
+          override suspend fun getAllOnce(): List<RecurringItem> {
+            neverCompletes.await()
+            return emptyList()
+          }
+          override suspend fun getByIdOnce(id: Long) = db.recurringItemDao().getByIdOnce(id)
+          override suspend fun insert(item: RecurringItem) = 0L
+          override suspend fun update(item: RecurringItem) {}
+          override suspend fun delete(item: RecurringItem) {}
+        }
+      override fun createOpenHelper(config: androidx.room.DatabaseConfiguration) =
+        throw UnsupportedOperationException()
+      override fun createInvalidationTracker() = db.invalidationTracker
+      override fun clearAllTables() {}
+    }
+
+    val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { slowDb })
+    receiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+    testDispatcher.scheduler.advanceTimeBy(8_500L)
+    testDispatcher.scheduler.runCurrent()
+
+    assertTrue("lastJob must complete when 8s timeout triggers", receiver.lastJob?.isCompleted == true)
+  }
+
+  @Implements(AlarmManager::class)
+  class ThrowingAlarmManagerShadow : ShadowAlarmManager() {
+    companion object {
+      var shouldThrow = false
+    }
+
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, triggerAtMillis: Long, operation: PendingIntent?) {
+      if (shouldThrow) throw SecurityException("Exact alarm permission denied")
+      super.setAndAllowWhileIdle(type, triggerAtMillis, operation)
+    }
   }
 }

@@ -1,2 +1,4 @@
 -keep enum com.financetracker.app.data.entity.TransactionType { *; }
 -keep enum com.financetracker.app.data.entity.RecurringFrequency { *; }
+-keep enum com.financetracker.app.data.entity.DebtType { *; }
+-keep enum com.financetracker.app.data.entity.DebtStatus { *; }

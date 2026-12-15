@@ -42,11 +42,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,7 +119,8 @@ fun RecurringRoute(onBack: () -> Unit) {
     onBack = onBack,
     onAdd = viewModel::add,
     onUpdate = viewModel::update,
-    onDelete = viewModel::delete
+    onDelete = viewModel::delete,
+    onDismissMessage = viewModel::dismissMessage
   )
 }
 
@@ -126,7 +131,8 @@ private fun RecurringScreen(
   onBack: () -> Unit,
   onAdd: (Long, Long, RecurringFrequency, Long) -> Unit,
   onUpdate: (com.financetracker.app.data.entity.RecurringItem, Long, Long, RecurringFrequency, Long) -> Unit,
-  onDelete: (com.financetracker.app.data.entity.RecurringItem) -> Unit
+  onDelete: (com.financetracker.app.data.entity.RecurringItem) -> Unit,
+  onDismissMessage: () -> Unit
 ) {
   val context = LocalContext.current
   var adding by rememberSaveable { mutableStateOf(false) }
@@ -135,6 +141,14 @@ private fun RecurringScreen(
   var deleteTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
   val deleteTarget = deleteTargetId?.let { id -> state.rows.firstOrNull { it.item.id == id } }
   var pendingSave by remember { mutableStateOf<PendingReminderSave?>(null) }
+  val snackbarHostState = remember { SnackbarHostState() }
+  val activeMessage = state.errorMessage ?: state.warningMessage
+
+  LaunchedEffect(activeMessage) {
+    val msg = activeMessage ?: return@LaunchedEffect
+    snackbarHostState.showSnackbar(message = msg, withDismissAction = true)
+    onDismissMessage()
+  }
 
   val permissionLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.RequestPermission()
@@ -165,13 +179,16 @@ private fun RecurringScreen(
     }
   }
 
-  LazyColumn(
+  Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(TermBg),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp)
+      .background(TermBg)
   ) {
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
     item {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -231,6 +248,19 @@ private fun RecurringScreen(
           onDelete = { deleteTargetId = row.item.id }
         )
       }
+    }
+    }
+
+    SnackbarHost(
+      hostState = snackbarHostState,
+      modifier = Modifier.align(Alignment.BottomCenter)
+    ) { data ->
+      Snackbar(
+        snackbarData = data,
+        containerColor = TermPanel,
+        contentColor = if (state.errorMessage != null) SignalNegative else TermText,
+        dismissActionContentColor = TermMuted
+      )
     }
   }
 

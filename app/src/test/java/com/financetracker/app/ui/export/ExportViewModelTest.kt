@@ -7,6 +7,8 @@ import com.financetracker.app.data.dao.TransactionDao
 import com.financetracker.app.data.dao.TransactionExport
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -175,5 +177,137 @@ class ExportViewModelTest {
     assertTrue(state.isError)
     assertNotNull(state.message)
     assertEquals("Export failed. Could not write to destination.", state.message)
+  }
+
+  @Test
+  fun export_whenOpenOutputStreamReturnsNull_preservesErrorReason() = runTest(testDispatcher) {
+    val txDao = FakeTransactionDao(listOf(TransactionExport(20000L, 1000L, TransactionType.EXPENSE, "A", "B")))
+    val viewModel = ExportViewModel(
+      context = dummyContext,
+      transactionDao = txDao,
+      openOutputStream = { null }
+    )
+
+    viewModel.export(dummyUri)
+    val state = viewModel.uiState.first { it.message != null }
+
+    assertTrue(state.isError)
+    assertEquals("Export failed. Could not open destination file.", state.message)
+  }
+
+  @Test
+  fun export_whenDaoThrows_preservesDaoErrorReason() = runTest(testDispatcher) {
+    val throwingDao = object : TransactionDao {
+      override fun getAll(): Flow<List<Transaction>> = MutableStateFlow(emptyList())
+      override suspend fun getByIdOnce(id: Long): Transaction? = null
+      override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> {
+        throw IllegalStateException("DB read error")
+      }
+      override suspend fun insert(transaction: Transaction): Long = 1L
+      override suspend fun update(transaction: Transaction) {}
+      override suspend fun deleteById(id: Long) {}
+    }
+    val viewModel = ExportViewModel(
+      context = dummyContext,
+      transactionDao = throwingDao,
+      openOutputStream = { ByteArrayOutputStream() }
+    )
+
+    viewModel.export(dummyUri)
+    val state = viewModel.uiState.first { it.message != null }
+
+    assertTrue(state.isError)
+    assertEquals("Export failed. Could not read transactions.", state.message)
+  }
+
+  @Test
+  fun validateDateRange_whenFromAfterTo_returnsFalseAndSetsErrorMessage() {
+    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao())
+    viewModel.onFromChange(20010L)
+    viewModel.onToChange(20000L)
+
+    val valid = viewModel.validateDateRange()
+
+    assertFalse(valid)
+    assertTrue(viewModel.uiState.value.isError)
+    assertEquals("From date must be on or before To date.", viewModel.uiState.value.message)
+  }
+
+  @Test
+  fun validateDateRange_whenFromOnOrBeforeTo_returnsTrue() {
+    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao())
+    viewModel.onFromChange(20000L)
+    viewModel.onToChange(20000L)
+
+    val valid = viewModel.validateDateRange()
+
+    assertTrue(valid)
+    assertFalse(viewModel.uiState.value.isError)
+  }
+
+  @Test
+  fun export_whenAlreadyInFlight_ignoresConcurrentCallAndResetsIsExporting() = runTest(testDispatcher) {
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    var callCount = 0
+    val suspendingDao = object : TransactionDao {
+      override fun getAll(): Flow<List<Transaction>> = MutableStateFlow(emptyList())
+      override suspend fun getByIdOnce(id: Long): Transaction? = null
+      override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> {
+        callCount++
+        started.complete(Unit)
+        release.await()
+        return emptyList()
+      }
+      override suspend fun insert(transaction: Transaction): Long = 1L
+      override suspend fun update(transaction: Transaction) {}
+      override suspend fun deleteById(id: Long) {}
+    }
+
+    val viewModel = ExportViewModel(
+      context = dummyContext,
+      transactionDao = suspendingDao,
+      openOutputStream = { ByteArrayOutputStream() }
+    )
+
+    viewModel.export(dummyUri)
+    started.await()
+    assertTrue(viewModel.uiState.value.isExporting)
+
+    viewModel.export(dummyUri)
+    release.complete(Unit)
+    val finalState = viewModel.uiState.first { !it.isExporting && it.message != null }
+
+    assertEquals(1, callCount)
+    assertFalse(finalState.isExporting)
+    assertFalse(finalState.isError)
+  }
+
+  @Test
+  fun export_whenCancelled_resetsIsExporting() = runTest(testDispatcher) {
+    val started = CompletableDeferred<Unit>()
+    val cancellingDao = object : TransactionDao {
+      override fun getAll(): Flow<List<Transaction>> = MutableStateFlow(emptyList())
+      override suspend fun getByIdOnce(id: Long): Transaction? = null
+      override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> {
+        started.complete(Unit)
+        throw CancellationException("Cancelled")
+      }
+      override suspend fun insert(transaction: Transaction): Long = 1L
+      override suspend fun update(transaction: Transaction) {}
+      override suspend fun deleteById(id: Long) {}
+    }
+
+    val viewModel = ExportViewModel(
+      context = dummyContext,
+      transactionDao = cancellingDao,
+      openOutputStream = { ByteArrayOutputStream() }
+    )
+
+    viewModel.export(dummyUri)
+    started.await()
+    val state = viewModel.uiState.first { !it.isExporting }
+
+    assertFalse(state.isExporting)
   }
 }

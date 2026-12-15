@@ -20,13 +20,13 @@ fun exportToCsv(rows: List<TransactionExport>): String = buildString {
       TransactionType.EXPENSE -> totalExpenses += row.amount
     }
     val fields = listOf(
-      epochDayToIso(row.date),
+      csvEscape(epochDayToIso(row.date)),
       row.amount.toString(),
-      row.category,
-      typeLabel(row.type),
-      row.note
+      csvEscape(row.category),
+      csvEscape(typeLabel(row.type)),
+      csvEscape(row.note)
     )
-    append(fields.joinToString(",") { csvEscape(it) })
+    append(fields.joinToString(","))
     append('\n')
   }
 
@@ -39,7 +39,7 @@ fun exportToCsv(rows: List<TransactionExport>): String = buildString {
     listOf("", netBalance.toString(), "Net Balance", "", "")
   )
   summaryRows.forEach { row ->
-    append(row.joinToString(",") { csvEscape(it) })
+    append(row.joinToString(","))
     append('\n')
   }
 }
@@ -71,11 +71,10 @@ private fun typeLabel(type: TransactionType): String =
 // Quotes RFC 4180 delimiters and prefixes formula tokens (=, @, +, -) with a single quote to block DDE injection.
 private fun csvEscape(value: String): String {
   val trimmed = value.trimStart()
-  val isFormula = trimmed.isNotEmpty() && (
-    trimmed[0] == '=' || trimmed[0] == '@' ||
-    value.startsWith("\t") || value.startsWith("\r") ||
-    ((trimmed[0] == '+' || trimmed[0] == '-') && trimmed.length > 1 && !trimmed[1].isDigit())
-  )
+  val isFormula = value.startsWith("\t") || value.startsWith("\r") ||
+    (trimmed.isNotEmpty() && (
+      trimmed[0] == '=' || trimmed[0] == '+' || trimmed[0] == '-' || trimmed[0] == '@'
+    ))
   val guarded = if (isFormula) "'$value" else value
   val needsQuoting = guarded.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
   return if (needsQuoting) "\"${guarded.replace("\"", "\"\"")}\"" else guarded

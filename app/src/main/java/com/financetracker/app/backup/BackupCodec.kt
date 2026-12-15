@@ -69,18 +69,19 @@ object BackupCodec {
 }
 
 private fun checkIntegerTypes(root: JsonObject): BackupResult.Invalid? {
-  fun check(obj: JsonObject, key: String, path: String): BackupResult.Invalid? {
+  fun check(obj: JsonObject, key: String, path: String, allowNull: Boolean = false): BackupResult.Invalid? {
     val element = obj[key] ?: return null
+    if (allowNull && element is JsonNull) return null
     val isInteger = element is JsonPrimitive && element !is JsonNull &&
       !element.isString && element.content.toLongOrNull() != null
     return if (isInteger) null else BackupResult.Invalid(path, "Expected an integer, got: $element")
   }
 
-  fun checkAll(arrayName: String, fields: List<String>): BackupResult.Invalid? {
+  fun checkAll(arrayName: String, fields: List<String>, allowNull: Boolean = false): BackupResult.Invalid? {
     (root[arrayName] as? JsonArray)?.forEachIndexed { index, element ->
       val obj = element as? JsonObject ?: return@forEachIndexed
       fields.forEach { field ->
-        check(obj, field, "$arrayName[$index].$field")?.let { return it }
+        check(obj, field, "$arrayName[$index].$field", allowNull)?.let { return it }
       }
     }
     return null
@@ -91,6 +92,7 @@ private fun checkIntegerTypes(root: JsonObject): BackupResult.Invalid? {
   checkAll("transactions", listOf("id", "amount", "categoryId", "date"))?.let { return it }
   checkAll("recurringItems", listOf("id", "categoryId", "amount", "nextDueDate"))?.let { return it }
   checkAll("debtItems", listOf("id", "amount", "categoryId", "dueDate"))?.let { return it }
+  checkAll("debtItems", listOf("settledDate", "settlementTxId"), allowNull = true)?.let { return it }
   return null
 }
 

@@ -327,4 +327,76 @@ class AddEditTransactionViewModelTest {
     assertEquals("Budi", savedDebt.provider)
     assertEquals("Lunch share", savedDebt.note)
   }
+
+  @Test
+  fun save_inPaylaterMode_whenDebtDaoIsNull_failsAndDoesNotMarkSaved() = runTest(testDispatcher) {
+    val fakeTxDao = FakeTransactionDao()
+    val fakeCatDao = FakeCategoryDao().apply {
+      categoriesFlow.value = listOf(
+        Category(id = 1L, name = "Gadgets", type = TransactionType.EXPENSE, color = 1L, icon = "devices")
+      )
+    }
+
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = fakeTxDao,
+      categoryDao = fakeCatDao,
+      debtDao = null
+    )
+    advanceUntilIdle()
+
+    viewModel.onTypeSelected(TransactionType.EXPENSE)
+    viewModel.onPaymentMethodChange(PaymentMethod.PAYLATER)
+    viewModel.onAmountChange("150000")
+    viewModel.onProviderChange("SPaylater")
+    viewModel.onCategorySelected(1L)
+
+    viewModel.save()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.saved.value)
+    assertEquals("Failed to save transaction", viewModel.uiState.value.error)
+    assertEquals(0, fakeTxDao.insertedTransactions.size)
+  }
+
+  @Test
+  fun save_inPaylaterMode_whenDebtDaoThrows_resetsSavingAndAllowsRetry() = runTest(testDispatcher) {
+    var shouldFail = true
+    val throwingDebtDao = object : FakeDebtDao() {
+      override suspend fun insert(item: DebtItem): Long {
+        if (shouldFail) throw RuntimeException("Debt insert failed")
+        return super.insert(item)
+      }
+    }
+    val fakeCatDao = FakeCategoryDao().apply {
+      categoriesFlow.value = listOf(
+        Category(id = 1L, name = "Gadgets", type = TransactionType.EXPENSE, color = 1L, icon = "devices")
+      )
+    }
+
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = FakeTransactionDao(),
+      categoryDao = fakeCatDao,
+      debtDao = throwingDebtDao
+    )
+    advanceUntilIdle()
+
+    viewModel.onTypeSelected(TransactionType.EXPENSE)
+    viewModel.onPaymentMethodChange(PaymentMethod.PAYLATER)
+    viewModel.onAmountChange("150000")
+    viewModel.onProviderChange("SPaylater")
+    viewModel.onCategorySelected(1L)
+
+    viewModel.save()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.saved.value)
+    assertEquals("Failed to save transaction", viewModel.uiState.value.error)
+
+    shouldFail = false
+    viewModel.save()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.saved.value)
+    assertEquals(1, throwingDebtDao.insertedDebts.size)
+  }
 }

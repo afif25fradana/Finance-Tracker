@@ -1,5 +1,6 @@
 package com.financetracker.app.backup
 
+import android.util.Log
 import com.financetracker.app.data.dao.BackupDao
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.DebtItem
@@ -28,22 +29,40 @@ class BackupRestorer(
     val recurringItems: List<RecurringItem>
     val transactions: List<Transaction>
     val debtItems: List<DebtItem>
+    val existingRecurringIds: List<Long>
     try {
       categories = file.categories.map { it.toEntity() }
       recurringItems = file.recurringItems.map { it.toEntity() }
       transactions = file.transactions.map { it.toEntity() }
       debtItems = file.debtItems.map { it.toEntity() }
 
-      val existingRecurringIds = backupDao.getAllRecurringOnce().map { it.id }
-      cancelReminders(existingRecurringIds)
-
+      existingRecurringIds = backupDao.getAllRecurringOnce().map { it.id }
       backupDao.replaceAll(categories, recurringItems, transactions, debtItems)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      runCatching { Log.w("BackupRestorer", "Database restore failed", e) }
       return BackupResult.Invalid("database", "The restore could not be completed.")
     }
-    runCatching { rescheduleReminders(recurringItems) }
-    return BackupResult.Valid(file)
+
+    val cancelFailed = runCatching { cancelReminders(existingRecurringIds) }
+      .onFailure { e ->
+        if (e is CancellationException) throw e
+        runCatching { Log.w("BackupRestorer", "Failed to cancel existing reminders", e) }
+      }
+      .isFailure
+    val rescheduleFailed = runCatching { rescheduleReminders(recurringItems) }
+      .onFailure { e ->
+        if (e is CancellationException) throw e
+        runCatching { Log.w("BackupRestorer", "Failed to reschedule restored reminders", e) }
+      }
+      .isFailure
+
+    val warning = if (cancelFailed || rescheduleFailed) {
+      "Reminder alarms could not be updated."
+    } else {
+      null
+    }
+    return BackupResult.Valid(file, warning = warning)
   }
 }

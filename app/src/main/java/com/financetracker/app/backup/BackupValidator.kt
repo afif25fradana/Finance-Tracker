@@ -15,6 +15,8 @@ object BackupValidator {
   private val DEBT_TYPES = DebtType.entries.map { it.name }.toSet()
   private val DEBT_STATUSES = DebtStatus.entries.map { it.name }.toSet()
   private val VALID_EPOCH_DAYS = 0L..730_500L
+  private const val LEGACY_SETTLEMENT_PREFIX = "[Settlement] "
+  private const val MAX_LEGACY_SETTLEMENT_NOTE_LENGTH = 215
 
   fun validate(file: BackupFile): BackupResult {
     if (file.schemaVersion !in SUPPORTED_SCHEMA_VERSIONS) {
@@ -65,10 +67,15 @@ object BackupValidator {
           "Date must be between 0 and 730500 epoch days; found ${tx.date}."
         )
       }
-      if (tx.note.length > MAX_NOTE_LENGTH) {
+      val maxNoteLength = if (tx.note.startsWith(LEGACY_SETTLEMENT_PREFIX)) {
+        MAX_LEGACY_SETTLEMENT_NOTE_LENGTH
+      } else {
+        MAX_NOTE_LENGTH
+      }
+      if (tx.note.length > maxNoteLength) {
         return BackupResult.Invalid(
           "transactions[$index].note",
-          "Note exceeds maximum length of $MAX_NOTE_LENGTH."
+          "Note exceeds maximum length of $maxNoteLength."
         )
       }
       if (tx.type !in TRANSACTION_TYPES) {
@@ -124,10 +131,28 @@ object BackupValidator {
           "Provider must not be blank."
         )
       }
+      if (debt.provider.length > MAX_NOTE_LENGTH) {
+        return BackupResult.Invalid(
+          "debtItems[$index].provider",
+          "Provider exceeds maximum length of $MAX_NOTE_LENGTH."
+        )
+      }
       if (debt.note.length > MAX_NOTE_LENGTH) {
         return BackupResult.Invalid(
           "debtItems[$index].note",
           "Note exceeds maximum length of $MAX_NOTE_LENGTH."
+        )
+      }
+      if (debt.settledDate != null && debt.settledDate !in VALID_EPOCH_DAYS) {
+        return BackupResult.Invalid(
+          "debtItems[$index].settledDate",
+          "Settled date must be between 0 and 730500 epoch days; found ${debt.settledDate}."
+        )
+      }
+      if (debt.settlementTxId != null && debt.settlementTxId <= 0) {
+        return BackupResult.Invalid(
+          "debtItems[$index].settlementTxId",
+          "Settlement transaction id must be positive; found ${debt.settlementTxId}."
         )
       }
       if (debt.type !in DEBT_TYPES) {
@@ -135,6 +160,12 @@ object BackupValidator {
       }
       if (debt.status !in DEBT_STATUSES) {
         return BackupResult.Invalid("debtItems[$index].status", "Unknown debt status \"${debt.status}\".")
+      }
+      if (debt.status == DebtStatus.UNPAID.name && (debt.settledDate != null || debt.settlementTxId != null)) {
+        return BackupResult.Invalid(
+          "debtItems[$index].status",
+          "Unpaid debt must not have settledDate or settlementTxId."
+        )
       }
       if (debt.categoryId !in categoryIds) {
         return BackupResult.Invalid(

@@ -7,6 +7,7 @@ import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.MAX_NOTE_LENGTH
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -176,7 +177,7 @@ class BackupRestorerTest {
   }
 
   @Test
-  fun restore_cancelsExistingRemindersBeforeReplacingDatabase() = runBlocking {
+  fun restore_replacesDatabaseBeforeCancellingAndReschedulingReminders() = runBlocking {
     val executionOrder = mutableListOf<String>()
     val dao = object : FakeBackupDao() {
       override suspend fun getAllRecurringOnce(): List<RecurringItem> {
@@ -208,18 +209,52 @@ class BackupRestorerTest {
     assertTrue(result is BackupResult.Valid)
     assertEquals(listOf(101L, 102L), cancelledIds)
 
+    val fetchIdx = executionOrder.indexOf("getAllRecurringOnce")
     val cancelIndex = executionOrder.indexOf("cancelReminders:[101, 102]")
     val replaceIndex = executionOrder.indexOf("replaceAll:clearTransactions")
     val rescheduleIndex = executionOrder.indexOf("rescheduleReminders")
 
+    assertTrue("getAllRecurringOnce must be called", fetchIdx != -1)
     assertTrue("cancelReminders must be called", cancelIndex != -1)
     assertTrue("replaceAll must be called", replaceIndex != -1)
-    assertTrue("cancelReminders ($cancelIndex) must execute BEFORE replaceAll ($replaceIndex)", cancelIndex < replaceIndex)
+    assertTrue("rescheduleReminders must be called", rescheduleIndex != -1)
+    assertTrue("getAllRecurringOnce ($fetchIdx) must execute BEFORE replaceAll ($replaceIndex)", fetchIdx < replaceIndex)
+    assertTrue("replaceAll ($replaceIndex) must execute BEFORE cancelReminders ($cancelIndex)", replaceIndex < cancelIndex)
     assertTrue("replaceAll ($replaceIndex) must execute BEFORE rescheduleReminders ($rescheduleIndex)", replaceIndex < rescheduleIndex)
   }
 
   @Test
-  fun restore_whenRescheduleRemindersThrows_stillReturnsValid() = runBlocking {
+  fun restore_whenReplaceAllThrows_leavesExistingAlarmsIntact() = runBlocking {
+    val dao = object : FakeBackupDao() {
+      override suspend fun replaceAll(
+        categories: List<Category>,
+        recurringItems: List<RecurringItem>,
+        transactions: List<Transaction>,
+        debtItems: List<DebtItem>
+      ) {
+        throw android.database.sqlite.SQLiteException("Disk I/O error")
+      }
+    }.apply {
+      recurring.add(RecurringItem(101L, 1L, 50000L, RecurringFrequency.MONTHLY, 20000L))
+    }
+
+    var cancelCalled = false
+    var rescheduleCalled = false
+    val restorer = BackupRestorer(
+      backupDao = dao,
+      cancelReminders = { cancelCalled = true },
+      rescheduleReminders = { rescheduleCalled = true }
+    )
+
+    val result = restorer.restoreFromText(backupJson())
+
+    assertTrue(result is BackupResult.Invalid)
+    assertTrue("cancelReminders must NOT be called when replaceAll fails", !cancelCalled)
+    assertTrue("rescheduleReminders must NOT be called when replaceAll fails", !rescheduleCalled)
+  }
+
+  @Test
+  fun restore_whenRescheduleRemindersThrows_stillReturnsValidWithWarning() = runBlocking {
     val dao = FakeBackupDao()
     val restorer = BackupRestorer(
       backupDao = dao,
@@ -229,9 +264,29 @@ class BackupRestorerTest {
     val result = restorer.restoreFromText(backupJson())
 
     assertTrue(result is BackupResult.Valid)
+    val valid = result as BackupResult.Valid
+    assertTrue(!valid.warning.isNullOrBlank())
     assertEquals(1, dao.categories.size)
     assertEquals(1, dao.transactions.size)
     assertEquals(1, dao.recurring.size)
+  }
+
+  @Test
+  fun restore_whenCancelRemindersThrows_stillReturnsValidWithWarning() = runBlocking {
+    val dao = FakeBackupDao().apply {
+      recurring.add(RecurringItem(101L, 1L, 50000L, RecurringFrequency.MONTHLY, 20000L))
+    }
+    val restorer = BackupRestorer(
+      backupDao = dao,
+      cancelReminders = { throw SecurityException("Alarm cancel failed") }
+    )
+
+    val result = restorer.restoreFromText(backupJson())
+
+    assertTrue(result is BackupResult.Valid)
+    val valid = result as BackupResult.Valid
+    assertTrue(!valid.warning.isNullOrBlank())
+    assertEquals(1, dao.categories.size)
   }
 
   @Test
@@ -253,5 +308,29 @@ class BackupRestorerTest {
     val invalid = result as BackupResult.Invalid
     assertEquals("database", invalid.field)
     assertEquals("The restore could not be completed.", invalid.reason)
+  }
+
+  @Test
+  fun restore_legacyLongSettlementNote_validatesFullNoteAndClampsEntityNote() = runBlocking {
+    val legacyNote = "[Settlement] " + "X".repeat(150)
+    val json = BackupCodec.encode(
+      appVersion = "1.0",
+      currency = "IDR",
+      createdAt = "2026-09-11T00:00:00Z",
+      categories = listOf(BackupCategory(1, "Groceries", "EXPENSE", 255, "shopping_cart", true)),
+      transactions = listOf(BackupTransaction(7, 50000, "EXPENSE", 1, 20000, legacyNote)),
+      recurringItems = emptyList()
+    )
+    val dao = FakeBackupDao()
+    val restorer = BackupRestorer(dao)
+
+    val validated = restorer.validateFromText(json)
+    assertTrue("Legacy settlement note <= 215 chars must validate", validated is BackupResult.Valid)
+    assertEquals(legacyNote, (validated as BackupResult.Valid).file.transactions.single().note)
+
+    val restored = restorer.restore(validated.file)
+    assertTrue(restored is BackupResult.Valid)
+    assertEquals(MAX_NOTE_LENGTH, dao.transactions.single().note.length)
+    assertEquals(legacyNote.take(MAX_NOTE_LENGTH), dao.transactions.single().note)
   }
 }
