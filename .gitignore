@@ -16,6 +16,5 @@ debug.keystore
 .playwright-mcp/
 gradle/gradle-daemon-jvm.properties
 
-# AI-context docs live in a private repo (Finance-Track-AI-Context)
 Docs/
 

@@ -79,6 +79,9 @@ It is an indie tool built for individual daily use, not an enterprise accounting
 Download the latest release directly to your Android device:
 [FinanceTracker-v1.1.0.apk](https://github.com/afif25fradana/Finance-Tracker/releases/download/v1.1.0/FinanceTracker-v1.1.0.apk)
 
+Because this is a direct self-signed APK outside Google Play, Android may ask you to allow **Install unknown apps** for your browser or file manager when opening the file.
+If Google Play Protect prompts on an unrecognized publisher, tap **More details** -> **Install anyway** to install the app.
+
 #### Checksum Verification
 
 | File | SHA-256 Hash |

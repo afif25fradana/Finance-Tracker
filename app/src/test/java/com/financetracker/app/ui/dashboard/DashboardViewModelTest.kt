@@ -12,6 +12,7 @@ import com.financetracker.app.data.dao.TransactionExport
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.epochDayToMonthLabel
 import com.financetracker.app.ui.components.todayEpochDay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -288,5 +289,209 @@ class DashboardViewModelTest {
 
     assertNull(viewModel.uiState.value.errorMessage)
     collector.cancel()
+  }
+
+  @Test
+  fun uiState_enforcesMonthAndFiveMonthWindowBoundaries() = runTest(testDispatcher) {
+    val today = LocalDate.of(2025, 6, 15)
+    val catIncome = Category(1L, "Salary", TransactionType.INCOME, 0xFF00FF00, "payments", true)
+    val catExpense = Category(2L, "Food", TransactionType.EXPENSE, 0xFFFF0000, "restaurant", true)
+
+    val transactions = listOf(
+      Transaction(1L, 1_000_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 6, 1).toEpochDay(), "June start"),
+      Transaction(2L, 250_000L, TransactionType.EXPENSE, 2L, LocalDate.of(2025, 6, 30).toEpochDay(), "June end"),
+      Transaction(3L, 400_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 5, 31).toEpochDay(), "May end"),
+      Transaction(4L, 100_000L, TransactionType.EXPENSE, 2L, LocalDate.of(2025, 5, 1).toEpochDay(), "May start"),
+      Transaction(5L, 700_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 2, 1).toEpochDay(), "Window start"),
+      Transaction(6L, 500_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 1, 31).toEpochDay(), "Before window")
+    )
+
+    val viewModel = DashboardViewModel(
+      transactionDao = FakeTransactionDao(transactions),
+      categoryDao = FakeCategoryDao(listOf(catIncome, catExpense)),
+      todayProvider = { today.toEpochDay() }
+    )
+
+    val state = viewModel.uiState.first { it.monthLabel.isNotEmpty() }
+
+    assertEquals(2_250_000L, state.balance)
+    assertEquals(1_000_000L, state.monthIncome)
+    assertEquals(250_000L, state.monthExpense)
+    assertEquals(750_000L, state.monthNet)
+
+    assertEquals(5, state.cashflow.size)
+    assertEquals(700_000L, state.cashflow[0].income)
+    assertEquals(0L, state.cashflow[0].expense)
+    assertEquals(400_000L, state.cashflow[3].income)
+    assertEquals(100_000L, state.cashflow[3].expense)
+    assertEquals(1_000_000L, state.cashflow[4].income)
+    assertEquals(250_000L, state.cashflow[4].expense)
+  }
+
+  @Test
+  fun uiState_excludesFutureDatedTransactionsFromMonthlyMetricsAndCashflowButIncludesInBalance() = runTest(testDispatcher) {
+    val today = LocalDate.of(2025, 6, 15)
+    val catIncome = Category(1L, "Salary", TransactionType.INCOME, 0xFF00FF00, "payments", true)
+    val catCurrent = Category(2L, "Groceries", TransactionType.EXPENSE, 0xFFFF0000, "shopping_cart", true)
+    val catFutureOnly = Category(3L, "Travel", TransactionType.EXPENSE, 0xFF0000FF, "flight", true)
+
+    val transactions = listOf(
+      Transaction(1L, 2_000_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 6, 10).toEpochDay(), "Current income"),
+      Transaction(2L, 400_000L, TransactionType.EXPENSE, 2L, LocalDate.of(2025, 6, 12).toEpochDay(), "Current expense"),
+      Transaction(3L, 900_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 7, 1).toEpochDay(), "Next month income"),
+      Transaction(4L, 300_000L, TransactionType.EXPENSE, 3L, LocalDate.of(2026, 1, 15).toEpochDay(), "Future year expense")
+    )
+
+    val viewModel = DashboardViewModel(
+      transactionDao = FakeTransactionDao(transactions),
+      categoryDao = FakeCategoryDao(listOf(catIncome, catCurrent, catFutureOnly)),
+      todayProvider = { today.toEpochDay() }
+    )
+
+    val state = viewModel.uiState.first { it.monthLabel.isNotEmpty() }
+
+    assertEquals(2_200_000L, state.balance)
+    assertEquals(2_000_000L, state.monthIncome)
+    assertEquals(400_000L, state.monthExpense)
+    assertEquals(1_600_000L, state.monthNet)
+    assertEquals(1, state.categories.size)
+    assertEquals("Groceries", state.categories.single().name)
+    assertEquals(400_000L, state.categories.single().amount)
+    assertEquals(2_000_000L, state.cashflow.sumOf { it.income })
+    assertEquals(400_000L, state.cashflow.sumOf { it.expense })
+  }
+
+  @Test
+  fun uiState_handlesLeapYearAndYearTransitionCorrectly() = runTest(testDispatcher) {
+    val leapToday = LocalDate.of(2024, 3, 1)
+    val catIncome = Category(1L, "Salary", TransactionType.INCOME, 0xFF00FF00, "payments", true)
+    val catExpense = Category(2L, "Rent", TransactionType.EXPENSE, 0xFFFF0000, "home", true)
+
+    val leapTransactions = listOf(
+      Transaction(1L, 3_000_000L, TransactionType.INCOME, 1L, LocalDate.of(2024, 3, 1).toEpochDay(), "Mar 1"),
+      Transaction(2L, 1_000_000L, TransactionType.EXPENSE, 2L, LocalDate.of(2024, 2, 29).toEpochDay(), "Leap day"),
+      Transaction(3L, 500_000L, TransactionType.INCOME, 1L, LocalDate.of(2023, 11, 1).toEpochDay(), "Nov 2023"),
+      Transaction(4L, 999_000L, TransactionType.INCOME, 1L, LocalDate.of(2023, 10, 31).toEpochDay(), "Oct 2023 excluded")
+    )
+
+    val leapVm = DashboardViewModel(
+      transactionDao = FakeTransactionDao(leapTransactions),
+      categoryDao = FakeCategoryDao(listOf(catIncome, catExpense)),
+      todayProvider = { leapToday.toEpochDay() }
+    )
+    val leapState = leapVm.uiState.first { it.monthLabel.isNotEmpty() }
+
+    assertEquals(epochDayToMonthLabel(leapToday.toEpochDay()), leapState.monthLabel)
+    assertEquals(3_499_000L, leapState.balance)
+    assertEquals(3_000_000L, leapState.monthIncome)
+    assertEquals(500_000L, leapState.cashflow[0].income)
+    assertEquals(1_000_000L, leapState.cashflow[3].expense)
+    assertEquals(3_000_000L, leapState.cashflow[4].income)
+
+    val janToday = LocalDate.of(2025, 1, 15)
+    val janTransactions = listOf(
+      Transaction(1L, 2_000_000L, TransactionType.INCOME, 1L, LocalDate.of(2025, 1, 1).toEpochDay(), "Jan 2025"),
+      Transaction(2L, 1_000_000L, TransactionType.INCOME, 1L, LocalDate.of(2024, 12, 31).toEpochDay(), "Dec 2024")
+    )
+    val janVm = DashboardViewModel(
+      transactionDao = FakeTransactionDao(janTransactions),
+      categoryDao = FakeCategoryDao(listOf(catIncome)),
+      todayProvider = { janToday.toEpochDay() }
+    )
+    val janState = janVm.uiState.first { it.monthLabel.isNotEmpty() }
+
+    assertEquals(2_000_000L, janState.monthIncome)
+    assertEquals(1_000_000L, janState.cashflow[3].income)
+    assertEquals(2_000_000L, janState.cashflow[4].income)
+    assertEquals(100.0f, janState.netDeltaPercent!!, 0.001f)
+  }
+
+  @Test
+  fun uiState_netDeltaPercent_handlesZeroPrevNetAndNegativePrevNet() = runTest(testDispatcher) {
+    val today = LocalDate.of(2025, 6, 15)
+    val thisMonthDay = LocalDate.of(2025, 6, 10).toEpochDay()
+    val lastMonthDay = LocalDate.of(2025, 5, 10).toEpochDay()
+    val catIncome = Category(1L, "Salary", TransactionType.INCOME, 0xFF00FF00, "payments", true)
+    val catExpense = Category(2L, "Bills", TransactionType.EXPENSE, 0xFFFF0000, "bolt", true)
+
+    val zeroNetDao = FakeTransactionDao(
+      listOf(
+        Transaction(1L, 500_000L, TransactionType.INCOME, 1L, lastMonthDay, "Last inc"),
+        Transaction(2L, 500_000L, TransactionType.EXPENSE, 2L, lastMonthDay, "Last exp"),
+        Transaction(3L, 200_000L, TransactionType.INCOME, 1L, thisMonthDay, "This inc")
+      )
+    )
+    val zeroNetVm = DashboardViewModel(
+      transactionDao = zeroNetDao,
+      categoryDao = FakeCategoryDao(listOf(catIncome, catExpense)),
+      todayProvider = { today.toEpochDay() }
+    )
+    val zeroNetState = zeroNetVm.uiState.first { it.monthLabel.isNotEmpty() }
+    assertNull(zeroNetState.netDeltaPercent)
+
+    val negativePrevNetDao = FakeTransactionDao(
+      listOf(
+        Transaction(1L, 200_000L, TransactionType.INCOME, 1L, lastMonthDay, "Last inc"),
+        Transaction(2L, 600_000L, TransactionType.EXPENSE, 2L, lastMonthDay, "Last exp"),
+        Transaction(3L, 300_000L, TransactionType.INCOME, 1L, thisMonthDay, "This inc"),
+        Transaction(4L, 500_000L, TransactionType.EXPENSE, 2L, thisMonthDay, "This exp")
+      )
+    )
+    val negVm = DashboardViewModel(
+      transactionDao = negativePrevNetDao,
+      categoryDao = FakeCategoryDao(listOf(catIncome, catExpense)),
+      todayProvider = { today.toEpochDay() }
+    )
+    val negState = negVm.uiState.first { it.monthLabel.isNotEmpty() }
+    assertNotNull(negState.netDeltaPercent)
+    assertEquals(50.0f, negState.netDeltaPercent!!, 0.001f)
+  }
+
+  @Test
+  fun uiState_filtersUncategorizedAndZeroAmountExpensesAndUsesFallbacks() = runTest(testDispatcher) {
+    val today = LocalDate.of(2025, 6, 15)
+    val thisMonthDay = LocalDate.of(2025, 6, 10).toEpochDay()
+    val catValid = Category(1L, "Food", TransactionType.EXPENSE, 0xFFFF0000, "restaurant", true)
+    val catZero = Category(2L, "ZeroCat", TransactionType.EXPENSE, 0xFF0000FF, "money", true)
+
+    val transactions = listOf(
+      Transaction(1L, 300_000L, TransactionType.EXPENSE, 1L, thisMonthDay, "Lunch"),
+      Transaction(2L, 150_000L, TransactionType.EXPENSE, 999L, thisMonthDay, "Orphan tx"),
+      Transaction(3L, 0L, TransactionType.EXPENSE, 2L, thisMonthDay, "Zero tx")
+    )
+    val unpaidDebt = DebtItem(
+      id = 1L,
+      amount = 100_000L,
+      type = DebtType.BORROWED,
+      status = DebtStatus.UNPAID,
+      categoryId = 999L,
+      provider = "Paylater",
+      note = "Missing cat",
+      dueDate = thisMonthDay
+    )
+
+    val viewModel = DashboardViewModel(
+      transactionDao = FakeTransactionDao(transactions),
+      categoryDao = FakeCategoryDao(listOf(catValid, catZero)),
+      debtDao = FakeDebtDao(listOf(unpaidDebt)),
+      todayProvider = { today.toEpochDay() }
+    )
+
+    val state = viewModel.uiState.first { it.monthLabel.isNotEmpty() }
+
+    assertEquals(450_000L, state.monthExpense)
+    assertEquals(-450_000L, state.balance)
+    assertEquals(1, state.categories.size)
+    assertEquals("Food", state.categories.single().name)
+    assertEquals(300_000L, state.categories.single().amount)
+    assertEquals(1.0f, state.categories.single().fraction, 0.001f)
+
+    assertEquals("Deleted", state.recent[1].categoryName)
+    assertEquals(0xFF8A8A8A, state.recent[1].categoryColor)
+    assertEquals("", state.recent[1].categoryIcon)
+
+    assertEquals("Unknown", state.unpaidDebts.single().categoryName)
+    assertEquals(0xFF8A8A8A, state.unpaidDebts.single().categoryColor)
+    assertEquals("", state.unpaidDebts.single().categoryIcon)
   }
 }

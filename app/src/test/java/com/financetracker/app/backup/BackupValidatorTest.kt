@@ -321,4 +321,20 @@ class BackupValidatorTest {
     )
     assertEquals(BackupResult.Valid(f), BackupValidator.validate(f))
   }
+
+  @Test
+  fun validate_settledDebtWithoutSettledDate_isInvalid() {
+    val r = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = null, settlementTxId = null))))
+    )
+    assertEquals("debtItems[0].settledDate", r.field)
+  }
+
+  @Test
+  fun validate_settledDebtWithSettledDateAndNullSettlementTxId_isValid() {
+    val f = file(
+      debtItems = listOf(debt(status = "SETTLED", settledDate = 20200L, settlementTxId = null))
+    )
+    assertEquals(BackupResult.Valid(f), BackupValidator.validate(f))
+  }
 }

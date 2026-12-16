@@ -75,7 +75,8 @@ data class DashboardUiState(
 class DashboardViewModel(
   transactionDao: TransactionDao,
   categoryDao: CategoryDao,
-  private val debtDao: DebtDao? = null
+  private val debtDao: DebtDao? = null,
+  private val todayProvider: () -> Long = ::todayEpochDay
 ) : ViewModel() {
 
   private val _errorMessage = MutableStateFlow<String?>(null)
@@ -88,50 +89,72 @@ class DashboardViewModel(
       _errorMessage
     ) { transactions, categories, unpaidDebts, errorMessage ->
       val byId = categories.associateBy { it.id }
-      val today = LocalDate.ofEpochDay(todayEpochDay())
+      val todayEpoch = todayProvider()
+      val today = LocalDate.ofEpochDay(todayEpoch)
       val thisMonth = YearMonth.from(today)
       val months = (4 downTo 0).map { thisMonth.minusMonths(it.toLong()) }
-      val lastMonth = thisMonth.minusMonths(1)
+      val monthStarts = LongArray(5) { months[it].atDay(1).toEpochDay() }
+      val monthEnds = LongArray(5) { months[it].atEndOfMonth().toEpochDay() }
+      val windowStart = monthStarts[0]
+      val windowEnd = monthEnds[4]
 
-      val balance =
-        transactions.sumOf { if (it.type == TransactionType.INCOME) it.amount else -it.amount }
+      var balance = 0L
+      val cashflowIncome = LongArray(5)
+      val cashflowExpense = LongArray(5)
+      val expenseByCategory = HashMap<Long, Long>()
 
-      fun sumIn(month: YearMonth, type: TransactionType): Long =
-        transactions
-          .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
-          .filter { it.type == type }
-          .sumOf { it.amount }
+      for (tx in transactions) {
+        if (tx.type == TransactionType.INCOME) {
+          balance += tx.amount
+        } else {
+          balance -= tx.amount
+        }
 
-      val monthIncome = sumIn(thisMonth, TransactionType.INCOME)
-      val monthExpense = sumIn(thisMonth, TransactionType.EXPENSE)
-      val prevNet = sumIn(lastMonth, TransactionType.INCOME) - sumIn(lastMonth, TransactionType.EXPENSE)
+        if (tx.date in windowStart..windowEnd) {
+          for (i in 4 downTo 0) {
+            if (tx.date in monthStarts[i]..monthEnds[i]) {
+              if (tx.type == TransactionType.INCOME) {
+                cashflowIncome[i] += tx.amount
+              } else {
+                cashflowExpense[i] += tx.amount
+                if (i == 4) {
+                  expenseByCategory[tx.categoryId] = (expenseByCategory[tx.categoryId] ?: 0L) + tx.amount
+                }
+              }
+              break
+            }
+          }
+        }
+      }
+
+      val monthIncome = cashflowIncome[4]
+      val monthExpense = cashflowExpense[4]
+      val prevNet = cashflowIncome[3] - cashflowExpense[3]
       val monthNet = monthIncome - monthExpense
 
       val delta = if (prevNet != 0L) {
         ((monthNet - prevNet).toFloat() / abs(prevNet).toFloat()) * 100f
       } else null
 
-      val cashflow = months.map { m ->
+      val cashflow = List(5) { i ->
         CashflowPoint(
-          label = m.atDay(1).format(MONTH_LABEL),
-          income = sumIn(m, TransactionType.INCOME),
-          expense = sumIn(m, TransactionType.EXPENSE)
+          label = months[i].atDay(1).format(MONTH_LABEL),
+          income = cashflowIncome[i],
+          expense = cashflowExpense[i]
         )
       }
 
-      val monthExpenses = transactions
-        .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == thisMonth }
-        .filter { it.type == TransactionType.EXPENSE }
-        .groupBy { it.categoryId }
-        .mapValues { (id, list) -> Pair(byId[id], list.sumOf { it.amount }) }
-        .values
-        .filter { it.first != null && it.second > 0 }
+      val monthExpenses = expenseByCategory.entries
+        .mapNotNull { (id, amount) ->
+          val cat = byId[id]
+          if (cat != null && amount > 0L) Pair(cat, amount) else null
+        }
         .sortedByDescending { it.second }
 
       val totalExpense = monthExpenses.sumOf { it.second }.coerceAtLeast(1)
       val categories = monthExpenses.map { (cat, amount) ->
         CategorySlice(
-          name = cat!!.name,
+          name = cat.name,
           color = cat.color,
           iconKey = cat.icon,
           amount = amount,

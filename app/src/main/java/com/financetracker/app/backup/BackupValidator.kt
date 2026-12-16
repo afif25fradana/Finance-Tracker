@@ -167,6 +167,12 @@ object BackupValidator {
           "Unpaid debt must not have settledDate or settlementTxId."
         )
       }
+      if (debt.status == DebtStatus.SETTLED.name && debt.settledDate == null) {
+        return BackupResult.Invalid(
+          "debtItems[$index].settledDate",
+          "Settled debt must have settledDate."
+        )
+      }
       if (debt.categoryId !in categoryIds) {
         return BackupResult.Invalid(
           "debtItems[$index].categoryId",
