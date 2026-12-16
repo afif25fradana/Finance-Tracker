@@ -5,6 +5,9 @@ import android.database.sqlite.SQLiteConstraintException
 import org.robolectric.RuntimeEnvironment
 import com.financetracker.app.data.AppDatabase
 import com.financetracker.app.data.entity.Category
+import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
@@ -30,6 +33,7 @@ class CategoryDaoTest {
   private lateinit var categoryDao: CategoryDao
   private lateinit var transactionDao: TransactionDao
   private lateinit var recurringItemDao: RecurringItemDao
+  private lateinit var debtDao: DebtDao
 
   @Before
   fun setUp() {
@@ -38,6 +42,7 @@ class CategoryDaoTest {
     categoryDao = db.categoryDao()
     transactionDao = db.transactionDao()
     recurringItemDao = db.recurringItemDao()
+    debtDao = db.debtDao()
   }
 
   @After
@@ -108,6 +113,16 @@ class CategoryDaoTest {
     transactionDao.insert(Transaction(amount = 30, type = TransactionType.EXPENSE, categoryId = cat2Id, date = 30, note = "n3"))
 
     recurringItemDao.insert(RecurringItem(categoryId = cat1Id, amount = 100, frequency = RecurringFrequency.MONTHLY, nextDueDate = 50))
+    debtDao.insert(
+      DebtItem(
+        amount = 200,
+        type = DebtType.BORROWED,
+        status = DebtStatus.UNPAID,
+        categoryId = cat2Id,
+        provider = "SPaylater",
+        dueDate = 70
+      )
+    )
 
     val txCounts = categoryDao.transactionCounts().first().associate { it.categoryId to it.refCount }
     assertEquals(2, txCounts[cat1Id])
@@ -116,6 +131,10 @@ class CategoryDaoTest {
     val recCounts = categoryDao.recurringCounts().first().associate { it.categoryId to it.refCount }
     assertEquals(1, recCounts[cat1Id])
     assertNull(recCounts[cat2Id])
+
+    val debtCounts = categoryDao.debtCounts().first().associate { it.categoryId to it.refCount }
+    assertNull(debtCounts[cat1Id])
+    assertEquals(1, debtCounts[cat2Id])
   }
 
   @Test
@@ -125,6 +144,16 @@ class CategoryDaoTest {
 
     val txId = transactionDao.insert(Transaction(amount = 500, type = TransactionType.EXPENSE, categoryId = oldCatId, date = 100, note = "Old tx"))
     val recId = recurringItemDao.insert(RecurringItem(categoryId = oldCatId, amount = 250, frequency = RecurringFrequency.WEEKLY, nextDueDate = 150))
+    val debtId = debtDao.insert(
+      DebtItem(
+        amount = 300,
+        type = DebtType.BORROWED,
+        status = DebtStatus.UNPAID,
+        categoryId = oldCatId,
+        provider = "SPaylater",
+        dueDate = 180
+      )
+    )
 
     categoryDao.reassignAndDelete(oldId = oldCatId, newId = newCatId)
 
@@ -138,5 +167,9 @@ class CategoryDaoTest {
     val updatedRec = recurringItemDao.getByIdOnce(recId)
     assertNotNull(updatedRec)
     assertEquals(newCatId, updatedRec!!.categoryId)
+
+    val updatedDebt = debtDao.getByIdOnce(debtId)
+    assertNotNull(updatedDebt)
+    assertEquals(newCatId, updatedDebt!!.categoryId)
   }
 }

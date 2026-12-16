@@ -8,13 +8,17 @@ import com.financetracker.app.backup.BackupCategory
 import com.financetracker.app.backup.BackupCodec
 import com.financetracker.app.backup.BackupRecurringItem
 import com.financetracker.app.backup.BackupRestorer
+import com.financetracker.app.backup.BackupResult
 import com.financetracker.app.backup.BackupTransaction
 import com.financetracker.app.data.dao.BackupDao
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.DebtItem
+import com.financetracker.app.data.entity.DebtStatus
+import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
+import com.financetracker.app.data.entity.TransactionType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 import android.app.AlarmManager
 import com.financetracker.app.reminder.ReminderScheduler
@@ -442,5 +447,62 @@ class BackupRestoreViewModelTest {
     assertFalse(restoredState.isError)
     assertTrue(restoredState.message!!.contains("Restore completed"))
     assertTrue(restoredState.message!!.contains("Reminder alarms could not be updated."))
+  }
+
+  @Test
+  fun createBackup_encodesAllFourEntityTypesIncludingDebtItemsAndSetsSuccessState() = runTest(testDispatcher) {
+    val dao = FakeBackupDao().apply {
+      existingCategories.add(
+        Category(id = 1L, name = "Food", type = TransactionType.EXPENSE, color = 0xFF123456, icon = "restaurant", isDefault = true)
+      )
+      existingTransactions.add(
+        Transaction(id = 10L, amount = 50_000L, type = TransactionType.EXPENSE, categoryId = 1L, date = 20000L, note = "Lunch")
+      )
+      existingRecurring.add(
+        RecurringItem(id = 100L, categoryId = 1L, amount = 250_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20050L)
+      )
+      existingDebtItems.add(
+        DebtItem(
+          id = 200L,
+          amount = 150_000L,
+          type = DebtType.BORROWED,
+          status = DebtStatus.UNPAID,
+          categoryId = 1L,
+          provider = "SPaylater",
+          note = "Installment",
+          dueDate = 20080L
+        )
+      )
+    }
+    val outStream = ByteArrayOutputStream()
+    val viewModel = BackupRestoreViewModel(
+      context = RuntimeEnvironment.getApplication(),
+      backupDao = dao,
+      openOutputStream = { outStream },
+      ioDispatcher = testDispatcher
+    )
+
+    viewModel.createBackup(dummyUri)
+    advanceUntilIdle()
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isWorking)
+    assertFalse(state.isError)
+    assertEquals("Backup created: 1 transaction(s).", state.message)
+
+    val decoded = BackupCodec.decode(outStream.toString(Charsets.UTF_8.name()))
+    assertTrue(decoded is BackupResult.Valid)
+    val backup = (decoded as BackupResult.Valid).file
+    assertEquals(1, backup.categories.size)
+    assertEquals(1, backup.transactions.size)
+    assertEquals(1, backup.recurringItems.size)
+    assertEquals(1, backup.debtItems.size)
+    val debt = backup.debtItems.single()
+    assertEquals(200L, debt.id)
+    assertEquals(150_000L, debt.amount)
+    assertEquals("BORROWED", debt.type)
+    assertEquals("UNPAID", debt.status)
+    assertEquals("SPaylater", debt.provider)
+    assertEquals(20080L, debt.dueDate)
   }
 }

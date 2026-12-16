@@ -15,6 +15,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,8 @@ class ExportViewModel(
   context: Context,
   private val transactionDao: TransactionDao,
   private val savedStateHandle: SavedStateHandle? = null,
-  openOutputStream: ((Uri) -> OutputStream?)? = null
+  openOutputStream: ((Uri) -> OutputStream?)? = null,
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
   private val appContext = context.applicationContext
   private val openOutputStream: (Uri) -> OutputStream? =
@@ -98,7 +100,7 @@ class ExportViewModel(
     viewModelScope.launch {
       _uiState.update { it.copy(isExporting = true, message = null, isError = false) }
       try {
-        val rows = withContext(Dispatchers.IO) {
+        val rows = withContext(ioDispatcher) {
           val rows = transactionDao.getBetweenOnce(state.fromEpochDay, state.toEpochDay)
           val content = when (state.format) {
             ExportFormat.CSV -> exportToCsv(rows)

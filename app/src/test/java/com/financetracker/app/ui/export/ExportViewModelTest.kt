@@ -3,17 +3,17 @@ package com.financetracker.app.ui.export
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.TransactionDao
 import com.financetracker.app.data.dao.TransactionExport
 import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -72,7 +72,7 @@ class ExportViewModelTest {
   @Test
   fun export_whenFromDateAfterToDate_blocksExportAndSurfacesError() = runTest(testDispatcher) {
     val txDao = FakeTransactionDao()
-    val viewModel = ExportViewModel(dummyContext, txDao)
+    val viewModel = ExportViewModel(dummyContext, txDao, ioDispatcher = testDispatcher)
 
     viewModel.onFromChange(20010L)
     viewModel.onToChange(20000L)
@@ -88,7 +88,7 @@ class ExportViewModelTest {
   @Test
   fun formChanges_updateUiStateAndPersistToSavedStateHandle() {
     val savedState = SavedStateHandle()
-    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao(), savedState)
+    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao(), savedState, ioDispatcher = testDispatcher)
 
     viewModel.onFromChange(19500L)
     assertEquals(19500L, viewModel.uiState.value.fromEpochDay)
@@ -115,7 +115,8 @@ class ExportViewModelTest {
     val viewModel = ExportViewModel(
       context = dummyContext,
       transactionDao = txDao,
-      openOutputStream = { outStream }
+      openOutputStream = { outStream },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onFormatChange(ExportFormat.CSV)
@@ -123,7 +124,8 @@ class ExportViewModelTest {
     viewModel.onToChange(20005L)
 
     viewModel.export(dummyUri)
-    val state = viewModel.uiState.first { it.message != null }
+    advanceUntilIdle()
+    val state = viewModel.uiState.value
 
     assertFalse(state.isError)
     assertEquals("Exported 2 transactions.", state.message)
@@ -146,12 +148,14 @@ class ExportViewModelTest {
     val viewModel = ExportViewModel(
       context = dummyContext,
       transactionDao = txDao,
-      openOutputStream = { outStream }
+      openOutputStream = { outStream },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.onFormatChange(ExportFormat.JSON)
     viewModel.export(dummyUri)
-    val state = viewModel.uiState.first { it.message != null }
+    advanceUntilIdle()
+    val state = viewModel.uiState.value
 
     assertFalse(state.isError)
     assertEquals("Exported 1 transaction.", state.message)
@@ -168,11 +172,13 @@ class ExportViewModelTest {
     val viewModel = ExportViewModel(
       context = dummyContext,
       transactionDao = txDao,
-      openOutputStream = { throw IOException("Disk full or permission denied") }
+      openOutputStream = { throw IOException("Disk full or permission denied") },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.export(dummyUri)
-    val state = viewModel.uiState.first { it.message != null }
+    advanceUntilIdle()
+    val state = viewModel.uiState.value
 
     assertTrue(state.isError)
     assertNotNull(state.message)
@@ -185,11 +191,13 @@ class ExportViewModelTest {
     val viewModel = ExportViewModel(
       context = dummyContext,
       transactionDao = txDao,
-      openOutputStream = { null }
+      openOutputStream = { null },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.export(dummyUri)
-    val state = viewModel.uiState.first { it.message != null }
+    advanceUntilIdle()
+    val state = viewModel.uiState.value
 
     assertTrue(state.isError)
     assertEquals("Export failed. Could not open destination file.", state.message)
@@ -210,11 +218,13 @@ class ExportViewModelTest {
     val viewModel = ExportViewModel(
       context = dummyContext,
       transactionDao = throwingDao,
-      openOutputStream = { ByteArrayOutputStream() }
+      openOutputStream = { ByteArrayOutputStream() },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.export(dummyUri)
-    val state = viewModel.uiState.first { it.message != null }
+    advanceUntilIdle()
+    val state = viewModel.uiState.value
 
     assertTrue(state.isError)
     assertEquals("Export failed. Could not read transactions.", state.message)
@@ -222,7 +232,7 @@ class ExportViewModelTest {
 
   @Test
   fun validateDateRange_whenFromAfterTo_returnsFalseAndSetsErrorMessage() {
-    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao())
+    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao(), ioDispatcher = testDispatcher)
     viewModel.onFromChange(20010L)
     viewModel.onToChange(20000L)
 
@@ -235,7 +245,7 @@ class ExportViewModelTest {
 
   @Test
   fun validateDateRange_whenFromOnOrBeforeTo_returnsTrue() {
-    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao())
+    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao(), ioDispatcher = testDispatcher)
     viewModel.onFromChange(20000L)
     viewModel.onToChange(20000L)
 
@@ -267,7 +277,8 @@ class ExportViewModelTest {
     val viewModel = ExportViewModel(
       context = dummyContext,
       transactionDao = suspendingDao,
-      openOutputStream = { ByteArrayOutputStream() }
+      openOutputStream = { ByteArrayOutputStream() },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.export(dummyUri)
@@ -276,7 +287,8 @@ class ExportViewModelTest {
 
     viewModel.export(dummyUri)
     release.complete(Unit)
-    val finalState = viewModel.uiState.first { !it.isExporting && it.message != null }
+    advanceUntilIdle()
+    val finalState = viewModel.uiState.value
 
     assertEquals(1, callCount)
     assertFalse(finalState.isExporting)
@@ -286,12 +298,14 @@ class ExportViewModelTest {
   @Test
   fun export_whenCancelled_resetsIsExporting() = runTest(testDispatcher) {
     val started = CompletableDeferred<Unit>()
-    val cancellingDao = object : TransactionDao {
+    val neverCompletes = CompletableDeferred<Unit>()
+    val suspendingDao = object : TransactionDao {
       override fun getAll(): Flow<List<Transaction>> = MutableStateFlow(emptyList())
       override suspend fun getByIdOnce(id: Long): Transaction? = null
       override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> {
         started.complete(Unit)
-        throw CancellationException("Cancelled")
+        neverCompletes.await()
+        return emptyList()
       }
       override suspend fun insert(transaction: Transaction): Long = 1L
       override suspend fun update(transaction: Transaction) {}
@@ -300,14 +314,18 @@ class ExportViewModelTest {
 
     val viewModel = ExportViewModel(
       context = dummyContext,
-      transactionDao = cancellingDao,
-      openOutputStream = { ByteArrayOutputStream() }
+      transactionDao = suspendingDao,
+      openOutputStream = { ByteArrayOutputStream() },
+      ioDispatcher = testDispatcher
     )
 
     viewModel.export(dummyUri)
     started.await()
-    val state = viewModel.uiState.first { !it.isExporting }
+    assertTrue(viewModel.uiState.value.isExporting)
 
-    assertFalse(state.isExporting)
+    viewModel.viewModelScope.cancel()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isExporting)
   }
 }

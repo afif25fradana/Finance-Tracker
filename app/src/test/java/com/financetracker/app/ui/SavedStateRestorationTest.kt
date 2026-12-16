@@ -13,6 +13,7 @@ import com.financetracker.app.data.entity.Transaction
 import com.financetracker.app.data.entity.TransactionType
 import com.financetracker.app.ui.backup.BackupRestoreViewModel
 import com.financetracker.app.ui.entry.AddEditTransactionViewModel
+import com.financetracker.app.ui.entry.PaymentMethod
 import com.financetracker.app.ui.export.ExportFormat
 import com.financetracker.app.ui.export.ExportViewModel
 import com.financetracker.app.ui.history.HistoryViewModel
@@ -27,6 +28,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -112,6 +115,63 @@ class SavedStateRestorationTest {
     assertEquals("Restored invoice payment", viewModel.uiState.value.note)
     assertEquals(42L, viewModel.uiState.value.selectedCategoryId)
     assertEquals(20500L, viewModel.uiState.value.dateEpochDay)
+  }
+
+  @Test
+  fun addEditTransactionViewModel_whenRestored_skipsNonNullDbRowAndRestoresPaylaterKeys() = runTest(testDispatcher) {
+    val category = Category(id = 42L, name = "Salary", type = TransactionType.INCOME, color = 0xFF00FF00, icon = "briefcase")
+    var getByIdOnceCalled = false
+    val txDaoWithExistingRow = object : TransactionDao {
+      override fun getAll(): Flow<List<Transaction>> = MutableStateFlow(emptyList())
+      override suspend fun getByIdOnce(id: Long): Transaction? {
+        getByIdOnceCalled = true
+        return Transaction(
+          id = id,
+          amount = 100L,
+          type = TransactionType.EXPENSE,
+          categoryId = 1L,
+          date = 19000L,
+          note = "Stale DB row"
+        )
+      }
+      override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> = emptyList()
+      override suspend fun insert(transaction: Transaction): Long = 1L
+      override suspend fun update(transaction: Transaction) {}
+      override suspend fun deleteById(id: Long) {}
+    }
+
+    val savedState = SavedStateHandle(
+      mapOf(
+        "add_edit_type" to "INCOME",
+        "add_edit_amount" to "750000",
+        "add_edit_note" to "Restored invoice payment",
+        "add_edit_category_id" to 42L,
+        "add_edit_date" to 20500L,
+        "add_edit_payment_method" to "PAYLATER",
+        "add_edit_provider" to "Budi",
+        "add_edit_due_date" to 20530L,
+        "add_edit_restored" to true
+      )
+    )
+
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = txDaoWithExistingRow,
+      categoryDao = DummyCategoryDao(listOf(category)),
+      transactionId = 99L,
+      savedStateHandle = savedState
+    )
+    advanceUntilIdle()
+
+    assertFalse(getByIdOnceCalled)
+    assertTrue(viewModel.uiState.value.isEditing)
+    assertEquals(TransactionType.INCOME, viewModel.uiState.value.transactionType)
+    assertEquals("750000", viewModel.uiState.value.amountText)
+    assertEquals("Restored invoice payment", viewModel.uiState.value.note)
+    assertEquals(42L, viewModel.uiState.value.selectedCategoryId)
+    assertEquals(20500L, viewModel.uiState.value.dateEpochDay)
+    assertEquals(PaymentMethod.PAYLATER, viewModel.uiState.value.paymentMethod)
+    assertEquals("Budi", viewModel.uiState.value.provider)
+    assertEquals(20530L, viewModel.uiState.value.dueDateEpochDay)
   }
 
   @Test

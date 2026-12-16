@@ -93,6 +93,7 @@ class CategoriesViewModelTest {
     assertNotNull("Expected errorMessage to be set when delete fails with SQLiteConstraintException", errorMessage)
     assertTrue("Error message should mention category name", errorMessage!!.contains("Utilities"))
     assertTrue("Error message should explain references", errorMessage.contains("referenced by existing"))
+    assertTrue("Error message should mention debt items", errorMessage.contains("debt items"))
 
     viewModel.clearError()
     advanceUntilIdle()

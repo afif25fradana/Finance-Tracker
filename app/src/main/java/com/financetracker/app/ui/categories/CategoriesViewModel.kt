@@ -109,7 +109,7 @@ class CategoriesViewModel(
           categoryDao.reassignAndDelete(category.id, reassignTo)
         }
       } catch (e: SQLiteConstraintException) {
-        _errorMessage.value = "Cannot delete category '${category.name}': it is referenced by existing transactions or recurring items."
+        _errorMessage.value = "Cannot delete category '${category.name}': it is referenced by existing transactions, recurring items, or debt items."
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

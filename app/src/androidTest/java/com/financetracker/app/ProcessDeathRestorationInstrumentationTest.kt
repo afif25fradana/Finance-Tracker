@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,7 +44,16 @@ class ProcessDeathRestorationInstrumentationTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("SavedState death roundtrip").assertIsDisplayed()
 
-    composeTestRule.activityRule.scenario.onActivity { activity ->
+    composeTestRule.activityRule.scenario.recreate()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("New Transaction").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Salary & Income").assertIsDisplayed()
+    composeTestRule.onNodeWithText("50.000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("SavedState death roundtrip").assertIsDisplayed()
+
+    composeTestRule.runOnIdle {
+      val activity = composeTestRule.activity
       val navController = activity.navController
       assertNotNull("NavController should not be null", navController)
 
@@ -60,6 +70,55 @@ class ProcessDeathRestorationInstrumentationTest {
       assertEquals("50000", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_AMOUNT))
       assertEquals("SavedState death roundtrip", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_NOTE))
       assertNotNull("Category ID should be saved in handle", savedStateHandle?.get<Long>(AddEditTransactionViewModel.KEY_CATEGORY_ID))
+      assertEquals(true, savedStateHandle?.get<Boolean>(AddEditTransactionViewModel.KEY_RESTORED))
+    }
+  }
+
+  @Test
+  fun addEditTransaction_paylaterStateSurvivesActivityRecreate() {
+    composeTestRule.onNodeWithTag("nav_add").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Paylater / Utang").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onAllNodes(hasSetTextAction())[0].performTextReplacement("SPaylater")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("SPaylater").assertIsDisplayed()
+
+    composeTestRule.onNodeWithText("Due Date / Jatuh Tempo").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("OK").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("+Rp25.000").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.activityRule.scenario.recreate()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Paylater / Utang").assertIsDisplayed()
+    composeTestRule.onNodeWithText("SPaylater").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Due Date / Jatuh Tempo").assertIsDisplayed()
+    composeTestRule.onNodeWithText("25.000").assertIsDisplayed()
+
+    composeTestRule.runOnIdle {
+      val activity = composeTestRule.activity
+      val navController = activity.navController
+      assertNotNull("NavController should not be null", navController)
+
+      val backStackEntry = navController?.currentBackStackEntry
+      assertNotNull("Current back stack entry should not be null", backStackEntry)
+      assertTrue(backStackEntry?.destination?.hasRoute<AddTransactionRoute>() == true)
+
+      val viewModel = ViewModelProvider(backStackEntry!!)[AddEditTransactionViewModel::class.java]
+      val savedStateHandle = viewModel.savedStateHandle
+      assertNotNull("SavedStateHandle should not be null", savedStateHandle)
+
+      assertEquals("PAYLATER", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_PAYMENT_METHOD))
+      assertEquals("SPaylater", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_PROVIDER))
+      assertNotNull("Due date should be saved in handle", savedStateHandle?.get<Long>(AddEditTransactionViewModel.KEY_DUE_DATE))
+      assertEquals("25000", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_AMOUNT))
       assertEquals(true, savedStateHandle?.get<Boolean>(AddEditTransactionViewModel.KEY_RESTORED))
     }
   }

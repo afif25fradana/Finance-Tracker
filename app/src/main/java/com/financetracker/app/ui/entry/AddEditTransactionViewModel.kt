@@ -71,8 +71,8 @@ class AddEditTransactionViewModel(
   private val _uiState = MutableStateFlow(
     if (isRestored) {
       EntryUiState(
-        transactionType = savedStateHandle?.get<String>(KEY_TYPE)?.let { TransactionType.valueOf(it) } ?: TransactionType.EXPENSE,
-        paymentMethod = savedStateHandle?.get<String>(KEY_PAYMENT_METHOD)?.let { PaymentMethod.valueOf(it) } ?: PaymentMethod.CASH,
+        transactionType = savedStateHandle?.get<String>(KEY_TYPE)?.let { runCatching { TransactionType.valueOf(it) }.getOrNull() } ?: TransactionType.EXPENSE,
+        paymentMethod = savedStateHandle?.get<String>(KEY_PAYMENT_METHOD)?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() } ?: PaymentMethod.CASH,
         amountText = savedStateHandle?.get<String>(KEY_AMOUNT) ?: "",
         note = savedStateHandle?.get<String>(KEY_NOTE) ?: "",
         provider = savedStateHandle?.get<String>(KEY_PROVIDER) ?: "Paylater",
@@ -94,13 +94,27 @@ class AddEditTransactionViewModel(
   val deleted: StateFlow<Boolean> = _deleted.asStateFlow()
 
   private var saving = false
+  private var deleting = false
+  private var missingRecordError: String? = null
 
   init {
-    savedStateHandle?.set(KEY_RESTORED, true)
+    if (transactionId == null) {
+      savedStateHandle?.set(KEY_RESTORED, true)
+    }
     viewModelScope.launch {
       if (transactionId != null && !isRestored) {
-        val tx = transactionDao.getByIdOnce(transactionId)
+        val tx = try {
+          transactionDao.getByIdOnce(transactionId)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          runCatching { Log.w("AddEditTransactionVM", "Failed to load transaction", e) }
+          missingRecordError = "Failed to load transaction"
+          _uiState.update { it.copy(isEditing = true, error = missingRecordError) }
+          null
+        }
         if (tx != null) {
+          savedStateHandle?.set(KEY_RESTORED, true)
           savedStateHandle?.set(KEY_TYPE, tx.type.name)
           savedStateHandle?.set(KEY_AMOUNT, tx.amount.toString())
           savedStateHandle?.set(KEY_NOTE, tx.note)
@@ -117,6 +131,9 @@ class AddEditTransactionViewModel(
               error = null
             )
           }
+        } else if (missingRecordError == null) {
+          missingRecordError = "Transaction not found"
+          _uiState.update { it.copy(isEditing = true, error = missingRecordError) }
         }
       }
       categoryDao.getAll().collect { categories ->
@@ -195,6 +212,11 @@ class AddEditTransactionViewModel(
   }
 
   fun save() {
+    missingRecordError?.let { msg ->
+      _uiState.update { it.copy(error = msg) }
+      return
+    }
+    if (saving || deleting) return
     val state = _uiState.value
     val amount = parseAmount(state.amountText)
     when {
@@ -203,7 +225,6 @@ class AddEditTransactionViewModel(
       state.paymentMethod == PaymentMethod.PAYLATER && state.provider.isBlank() ->
         _uiState.update { it.copy(error = "Enter a provider or debtor name") }
       else -> {
-        if (saving) return
         saving = true
         viewModelScope.launch {
           try {
@@ -253,6 +274,8 @@ class AddEditTransactionViewModel(
 
   fun delete() {
     val id = transactionId ?: return
+    if (saving || deleting) return
+    deleting = true
     viewModelScope.launch {
       try {
         transactionDao.deleteById(id)
@@ -260,7 +283,12 @@ class AddEditTransactionViewModel(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
+        runCatching { Log.w("AddEditTransactionVM", "Failed to delete transaction", e) }
         _uiState.update { it.copy(error = "Failed to delete transaction") }
+      } finally {
+        if (!_deleted.value) {
+          deleting = false
+        }
       }
     }
   }

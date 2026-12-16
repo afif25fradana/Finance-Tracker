@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Looper
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CompletableDeferred
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -26,6 +29,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -315,13 +319,45 @@ class ReminderReceiverTest {
     }
 
     val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { slowDb })
-    val intent = Intent(ReminderScheduler.ACTION_FIRE).putExtra(ReminderScheduler.EXTRA_ITEM_ID, 42L)
-    receiver.onReceive(context, intent)
+    ContextCompat.registerReceiver(
+      context,
+      receiver,
+      IntentFilter(ReminderScheduler.ACTION_FIRE),
+      ContextCompat.RECEIVER_NOT_EXPORTED
+    )
+    try {
+      val intent = Intent(ReminderScheduler.ACTION_FIRE)
+        .setPackage(context.packageName)
+        .putExtra(ReminderScheduler.EXTRA_ITEM_ID, 42L)
+      context.sendBroadcast(intent)
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-    testDispatcher.scheduler.advanceTimeBy(8_500L)
-    testDispatcher.scheduler.runCurrent()
+      val shadowReceiver = Shadows.shadowOf(receiver)
+      assertTrue(shadowReceiver.wentAsync())
+      val pendingResult = shadowReceiver.originalPendingResult
+      assertNotNull(pendingResult)
+      val future = Shadows.shadowOf(pendingResult).future
 
-    assertTrue("lastJob must complete when 8s timeout triggers", receiver.lastJob?.isCompleted == true)
+      testDispatcher.scheduler.runCurrent()
+      assertTrue(receiver.lastJob?.isActive == true)
+      assertFalse(receiver.lastJob?.isCompleted == true)
+      assertFalse(future.isDone)
+
+      testDispatcher.scheduler.advanceTimeBy(7_999L)
+      testDispatcher.scheduler.runCurrent()
+      assertTrue(receiver.lastJob?.isActive == true)
+      assertFalse(receiver.lastJob?.isCompleted == true)
+      assertFalse(future.isDone)
+
+      testDispatcher.scheduler.advanceTimeBy(1L)
+      testDispatcher.scheduler.runCurrent()
+
+      assertTrue("lastJob must complete when 8s timeout triggers", receiver.lastJob?.isCompleted == true)
+      assertFalse(receiver.lastJob?.isCancelled == true)
+      assertTrue("PendingResult.finish() must complete the future at 8_000ms", future.isDone)
+    } finally {
+      context.unregisterReceiver(receiver)
+    }
   }
 
   @Test
@@ -350,13 +386,49 @@ class ReminderReceiverTest {
       override fun clearAllTables() {}
     }
 
+    val app = RuntimeEnvironment.getApplication()
+    Shadows.shadowOf(app).registeredReceivers
+      .filter { it.broadcastReceiver is ReminderReceiver }
+      .forEach { context.unregisterReceiver(it.broadcastReceiver) }
+
     val receiver = ReminderReceiver(coroutineContext = testDispatcher, dbProvider = { slowDb })
-    receiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+    ContextCompat.registerReceiver(
+      context,
+      receiver,
+      IntentFilter(Intent.ACTION_BOOT_COMPLETED),
+      ContextCompat.RECEIVER_NOT_EXPORTED
+    )
+    try {
+      val intent = Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(context.packageName)
+      context.sendBroadcast(intent)
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-    testDispatcher.scheduler.advanceTimeBy(8_500L)
-    testDispatcher.scheduler.runCurrent()
+      val shadowReceiver = Shadows.shadowOf(receiver)
+      assertTrue(shadowReceiver.wentAsync())
+      val pendingResult = shadowReceiver.originalPendingResult
+      assertNotNull(pendingResult)
+      val future = Shadows.shadowOf(pendingResult).future
 
-    assertTrue("lastJob must complete when 8s timeout triggers", receiver.lastJob?.isCompleted == true)
+      testDispatcher.scheduler.runCurrent()
+      assertTrue(receiver.lastJob?.isActive == true)
+      assertFalse(receiver.lastJob?.isCompleted == true)
+      assertFalse(future.isDone)
+
+      testDispatcher.scheduler.advanceTimeBy(7_999L)
+      testDispatcher.scheduler.runCurrent()
+      assertTrue(receiver.lastJob?.isActive == true)
+      assertFalse(receiver.lastJob?.isCompleted == true)
+      assertFalse(future.isDone)
+
+      testDispatcher.scheduler.advanceTimeBy(1L)
+      testDispatcher.scheduler.runCurrent()
+
+      assertTrue("lastJob must complete when 8s timeout triggers", receiver.lastJob?.isCompleted == true)
+      assertFalse(receiver.lastJob?.isCancelled == true)
+      assertTrue("PendingResult.finish() must complete the future at 8_000ms", future.isDone)
+    } finally {
+      context.unregisterReceiver(receiver)
+    }
   }
 
   @Implements(AlarmManager::class)

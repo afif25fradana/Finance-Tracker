@@ -91,10 +91,12 @@ class BackupDaoTest {
     val oldCat = Category(id = 10, name = "OldCat", type = TransactionType.EXPENSE, color = 1, icon = "old")
     val oldTx = Transaction(id = 100, amount = 100, type = TransactionType.EXPENSE, categoryId = 10, date = 10, note = "OldTx")
     val oldRec = RecurringItem(id = 1000, categoryId = 10, amount = 50, frequency = RecurringFrequency.DAILY, nextDueDate = 15)
+    val oldDebt = DebtItem(id = 1500, amount = 90, type = DebtType.BORROWED, status = DebtStatus.UNPAID, categoryId = 10, provider = "OldProvider", note = "OldDebt", dueDate = 30)
 
     backupDao.insertCategories(listOf(oldCat))
     backupDao.insertTransactions(listOf(oldTx))
     backupDao.insertRecurring(listOf(oldRec))
+    backupDao.insertDebtItems(listOf(oldDebt))
 
     val newCat = Category(id = 20, name = "NewCat", type = TransactionType.INCOME, color = 2, icon = "new")
     val newTx = Transaction(id = 200, amount = 200, type = TransactionType.INCOME, categoryId = 20, date = 20, note = "NewTx")
@@ -126,10 +128,12 @@ class BackupDaoTest {
     val cat = Category(id = 1, name = "Food", type = TransactionType.EXPENSE, color = 1, icon = "f")
     val tx = Transaction(id = 1, amount = 50, type = TransactionType.EXPENSE, categoryId = 1, date = 1, note = "t")
     val rec = RecurringItem(id = 1, categoryId = 1, amount = 20, frequency = RecurringFrequency.MONTHLY, nextDueDate = 5)
+    val debt = DebtItem(id = 1, amount = 30, type = DebtType.LENT, status = DebtStatus.UNPAID, categoryId = 1, provider = "Friend", note = "d", dueDate = 10)
 
     backupDao.insertCategories(listOf(cat))
     backupDao.insertTransactions(listOf(tx))
     backupDao.insertRecurring(listOf(rec))
+    backupDao.insertDebtItems(listOf(debt))
 
     backupDao.replaceAll(
       categories = emptyList(),
