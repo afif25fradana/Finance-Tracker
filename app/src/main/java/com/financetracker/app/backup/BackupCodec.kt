@@ -103,6 +103,6 @@ private fun SerializationException.toBackupInvalid(): BackupResult.Invalid {
   }
   val path = PATH_PATTERN.find(message.orEmpty())?.groupValues?.get(1)
   val reason = message?.trim().takeUnless { it.isNullOrBlank() }
-    ?: "File bukan cadangan Finance Track yang valid."
+    ?: "File bukan cadangan Finance Tracker yang valid."
   return BackupResult.Invalid(path ?: "file", reason)
 }

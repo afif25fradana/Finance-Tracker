@@ -3,162 +3,115 @@
 [![Tests](https://github.com/afif25fradana/Finance-Tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/afif25fradana/Finance-Tracker/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Finance Tracker is an offline-first personal finance app for Android built with Jetpack Compose and Room. It tracks daily income, expenses, and recurring bills in whole Indonesian Rupiah without requiring account registration, internet permissions, or cloud data synchronization.
+Finance Tracker is an offline-first Android app for personal bookkeeping in whole Indonesian Rupiah (`IDR`). Built with Jetpack Compose and a local Room SQLite database, it uses an Indonesian (`id-ID`) UI to track daily cashflow, recurring bill reminders, Paylater obligations, and receivables.
 
-## Why It Exists
-
-Most personal finance apps require account sign-ups, sync sensitive financial transactions to third-party clouds, bundle telemetry, or mishandle Indonesian Rupiah by imposing irrelevant fractional decimal cents.
-
-Finance Tracker was built for personal daily bookkeeping to solve three specific needs:
-- **Strict Data Privacy**: All financial records stay on-device in a local SQLite database. The Android manifest deliberately omits `android.permission.INTERNET`, ensuring no remote network sockets can be opened by the app.
-- **Rupiah Precision**: Ledger calculations use 64-bit integers (`Long`) to eliminate floating-point rounding errors on large monetary sums.
-- **Quick Manual Entry**: Fast transaction capture with Rupiah preset chips (+Rp10.000 to +Rp500.000) and customizable categories, without automated bank scraping or background sync overhead.
-
-It is an indie tool built for individual daily use, not an enterprise accounting system or multi-currency platform.
-
-## Features
-
-- **Offline-Only Storage**: Local Room SQLite database with zero ads, analytics trackers, or network permissions.
-- **Rupiah Ledger Math**: Stored and calculated as 64-bit whole integers (`Long`) without decimal division.
-- **Fast Entry**: Pre-configured quick-add chips (+Rp10.000, +Rp25.000, +Rp50.000, +Rp100.000, +Rp500.000) with custom notes.
-- **Credit & Receivables Tracking**: Track Paylater liabilities and talangan receivables without premature cash distortion; obligations bridge to cashflow only upon physical settlement.
-- **Obligations & Receivables Card**: Dedicated dashboard card with a 1-tap settlement workflow to resolve obligations and record settled cashflow directly.
-- **Cashflow Insights**: 5-month cashflow bars, monthly totals, and category spending distributions powered by Vico.
-- **Bill Reminders**: Scheduled notifications at 09:00 local time via `AlarmManager` prompting manual entry on due dates. The app never auto-logs transactions.
-- **Data Portability**: Date-filtered CSV and JSON exports with formula sanitization, alongside validated single-file JSON backup and restore.
-
-## Screenshots
-
-<table>
+<table align="center">
   <tr>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/dashboard.png" width="200" alt="Dashboard"><br>
-      <b>Dashboard</b><br>Balance, cashflow & category breakdown
-    </td>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/add.png" width="200" alt="Add transaction"><br>
-      <b>Add Transaction</b><br>Quick income / expense entry
-    </td>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/history.png" width="200" alt="History"><br>
-      <b>History</b><br>Month-grouped list with monthly totals
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/categories.png" width="200" alt="Categories"><br>
-      <b>Categories</b><br>Custom colors and icon glyphs
-    </td>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/edit-transaction.png" width="200" alt="Edit transaction"><br>
-      <b>Edit Transaction</b><br>Transaction details and amount presets
-    </td>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/reminders.png" width="200" alt="Recurring reminders"><br>
-      <b>Reminders</b><br>Bill reminders with due date tracking
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/export.png" width="200" alt="Export"><br>
-      <b>Export</b><br>Date-range CSV and JSON exports
-    </td>
-    <td align="center" width="33%">
-      <img src="Asset/screenshots/backup.png" width="200" alt="Backup & Restore"><br>
-      <b>Backup & Restore</b><br>Versioned JSON backup and restore
-    </td>
-    <td align="center" width="33%">
-    </td>
+    <td align="center"><img src="Asset/screenshots/dashboard-light.png" width="200" alt="Finance Tracker Beranda in Forest Olive light theme showing Pocket Deck and active obligations"><br><b>Beranda</b><br><sub>Forest Olive, Light · Pocket Deck &amp; <code>Kewajiban aktif</code></sub></td>
+    <td align="center"><img src="Asset/screenshots/charts-light.png" width="200" alt="Finance Tracker charts showing 5-month cashflow bars, category spending share, and expense trend line"><br><b>Charts &amp; spending</b><br><sub>Forest Olive, Light · <code>Arus kas 5 bulan</code> &amp; <code>Tren pengeluaran</code></sub></td>
+    <td align="center"><img src="Asset/screenshots/dashboard-dark.png" width="200" alt="Finance Tracker Beranda in Nordic Cobalt dark theme"><br><b>Beranda</b><br><sub>Nordic Cobalt, Dark · Same dashboard in dark mode</sub></td>
+    <td align="center"><img src="Asset/screenshots/charts-dark.png" width="200" alt="Finance Tracker charts in Nordic Cobalt dark theme showing 5-month cashflow bars, category spending share, and expense trend line"><br><b>Charts &amp; spending</b><br><sub>Nordic Cobalt, Dark · <code>Arus kas 5 bulan</code> &amp; <code>Tren pengeluaran</code></sub></td>
   </tr>
 </table>
 
+## Why it exists
+
+Most personal finance apps require an account, send transaction history to remote servers, or treat Indonesian Rupiah as a decimal currency. I built Finance Tracker for single-device daily bookkeeping under three constraints:
+
+- On-device storage only: all records stay in a local SQLite database. `AndroidManifest.xml` requests only `RECEIVE_BOOT_COMPLETED` and `POST_NOTIFICATIONS`, with no `android.permission.INTERNET`.
+- Whole-Rupiah math: amounts are stored and summed as 64-bit integers (`Long`) with no decimal fractions or floating-point rounding.
+- Manual entry only: you enter amounts with a custom numeric keypad and preset chips rather than bank scraping or background parsing.
+
 ## Installation
 
-### Download Pre-Built APK
+> [!NOTE]
+> Screenshots and features in this README reflect the current `main` branch. The published pre-built APK below is still `v1.1.0`, which predates the Warm Pocket UI overhaul.
 
-Download the latest release directly to your Android device:
+### Download pre-built APK
+
+Download the latest published release APK to your Android device:
 [FinanceTracker-v1.1.0.apk](https://github.com/afif25fradana/Finance-Tracker/releases/download/v1.1.0/FinanceTracker-v1.1.0.apk)
 
-Because this is a direct self-signed APK outside Google Play, Android may ask you to allow **Install unknown apps** for your browser or file manager when opening the file.
-If Google Play Protect prompts on an unrecognized publisher, tap **More details** -> **Install anyway** to install the app.
+Because this APK is self-signed outside Google Play, Android may prompt you to allow **Install unknown apps** for your browser or file manager. If Google Play Protect warns about an unrecognized publisher, tap **More details** and **Install anyway** after checking the file hash.
 
-#### Checksum Verification
-
-| File | SHA-256 Hash |
+| File | SHA-256 |
 | :--- | :--- |
 | `FinanceTracker-v1.1.0.apk` | `e9d26deef831b48afde0727a86fed7ad5077ef69d90b00194db34944fcbe9655` |
 
-To verify on Windows (PowerShell):
+Verify on Windows (PowerShell):
+
 ```powershell
 Get-FileHash FinanceTracker-v1.1.0.apk -Algorithm SHA256
 ```
 
-To verify on macOS or Linux:
+Verify on macOS or Linux:
+
 ```bash
 sha256sum FinanceTracker-v1.1.0.apk
 ```
 
-## Quick Start (Developers)
+### Build from source
 
-### Prerequisites
-
-- **JDK**: Java Development Kit 21 or higher (bundled Android Studio JBR supported).
-- **Android SDK**: `compileSdk 36`, `minSdk 26`, `targetSdk 36`.
-
-### Building and Testing
+Requires JDK 21+ (`jvmToolchain(21)`), Android SDK (`compileSdk 37`, `minSdk 26`, `targetSdk 36`), and the included Gradle wrapper (`9.9.4`).
 
 ```bash
-# Clone the repository
 git clone https://github.com/afif25fradana/Finance-Tracker.git
 cd Finance-Tracker
-
-# Run unit test suite
-./gradlew :app:testDebugUnitTest       # macOS / Linux
-.\gradlew.bat :app:testDebugUnitTest   # Windows (PowerShell)
-
-# Assemble debug APK
-./gradlew :app:assembleDebug           # macOS / Linux
-.\gradlew.bat :app:assembleDebug       # Windows (PowerShell)
+./gradlew :app:assembleDebug       # macOS / Linux
 ```
 
-## Verified Commands
+On Windows PowerShell, run `.\gradlew.bat :app:assembleDebug`. Gradle writes the APK to `app/build/outputs/apk/debug/app-debug.apk`.
 
-| Task | Windows (PowerShell) | macOS / Linux | Description |
-| :--- | :--- | :--- | :--- |
-| **Unit Tests** | `.\gradlew.bat :app:testDebugUnitTest` | `./gradlew :app:testDebugUnitTest` | Runs unit test suite (Robolectric + Coroutines Test) |
-| **Debug Build** | `.\gradlew.bat :app:assembleDebug` | `./gradlew :app:assembleDebug` | Outputs debug APK to `app/build/outputs/apk/debug/app-debug.apk` |
-| **Static Analysis** | `.\gradlew.bat :app:lintDebug` | `./gradlew :app:lintDebug` | Runs Android Lint checks against code and resources |
-| **Connected Tests** | `.\gradlew.bat :app:connectedDebugAndroidTest` | `./gradlew :app:connectedDebugAndroidTest` | Runs on-device Compose UI instrumentation tests |
-| **Install Debug** | `.\gradlew.bat :app:installDebug` | `./gradlew :app:installDebug` | Deploys debug build to connected device or emulator |
+## Features
 
-## Scope & Architecture
+- **Warm Pocket cardless UI (`id-ID`)**: Bundled `Manrope` and `Inter` fonts with tabular numerals (`tnum`), Indonesian UI labels, notifications, and default categories.
+- **5-slot bottom navigation**: Four Indonesian tabs (`Beranda`, `Riwayat`, `Kategori`, `Alat`) plus a center `+` squircle button. Reminders, export, and backup live under `Alat`.
+- **Balance privacy and trend badge**: An eye toggle hides or shows the liquid cash balance on `Beranda`, next to a `% bln lalu` month-over-month delta badge.
+- **2-stage transaction entry**: Stage 1 has mode pills (`Pengeluaran`, `Pemasukan`, `Paylater`, `Piutang`), four add chips (`+10rb`, `+25rb`, `+50rb`, `+100rb`), and a custom keypad (`000`, `0`, backspace with long-press clear, `Lanjut`). Stage 2 sets the date or due date, provider (for Paylater and Piutang), note, and category from a 3-column grid. Cash entries save in one tap; Paylater and Piutang use an explicit `Simpan` button. Saving triggers a root undo snackbar (`"Tersimpan · Rp..."` with `"Urungkan"`).
+- **Obligations and 2-step settlement**: A 3-page swipeable Pocket Deck (`Kas`, `Paylater`, `Piutang`) and the `Kewajiban aktif` list keep unpaid Paylater bills and receivables separate from cash balance until settled. Tapping `Lunasi` or `Terima` opens a confirmation dialog with a cash-impact preview before recording a settlement transaction prefixed with `"[Pelunasan] "` (capped to `MAX_NOTE_LENGTH = 100`).
+- **Charts and spending breakdown**: Vico `3.4.0` renders `Arus kas 5 bulan` (grouped bars) and `Tren pengeluaran` (line chart). `Pengeluaran bulan ini` uses custom Compose horizontal progress bars.
+- **Searchable history**: Month-grouped transaction list with search, type and category filters, and monthly totals.
 
-### What Is Included
+<table align="center">
+  <tr>
+    <td align="center"><img src="Asset/screenshots/quick-entry-dark.png" width="240" alt="Finance Tracker stage 1 transaction entry in Nordic Cobalt dark theme"><br><b>Catat transaksi</b><br><sub>Nordic Cobalt, Dark · Mode pills, 4 chips, <code>000</code> keypad</sub></td>
+    <td align="center"><img src="Asset/screenshots/history-light.png" width="240" alt="Finance Tracker Riwayat screen in Forest Olive light theme showing 68 transactions"><br><b>Riwayat</b><br><sub>Forest Olive, Light · <code>68 transaksi</code>, search &amp; filters</sub></td>
+  </tr>
+</table>
 
-- **Presentation**: Single-activity architecture with Jetpack Compose (Material 3), unidirectional data flow (UDF), and type-safe Navigation Compose routes (`@Serializable`).
-- **Persistence**: Jetpack Room SQLite database with Kotlin Coroutines `Flow` queries and atomic foreign-key constraints.
-- **Reminders**: Inexact `AlarmManager` scheduling with a `BroadcastReceiver` that reschedules alarms on `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`.
-- **Defensive Safeguards**:
-  - Manifest omits `android.permission.INTERNET`, ensuring Android OS prevents socket creation.
-  - CSV exports sanitize text cells starting with `\t`, `\r`, or (after `trimStart()`) `=`, `+`, `-`, `@` with a single-quote prefix to mitigate spreadsheet injection, while numeric `Long` columns serialize directly as unquoted integers.
-  - Backup importer validates schema version, ID uniqueness, positive amounts, valid epoch dates, and string length caps (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`) prior to database insertion.
+- **Live theme and palette switching**: Choose `Forest Olive` (default) or `Nordic Cobalt` and switch between `Sistem`, `Terang`, and `Gelap` in `Alat` without recreating the Activity.
+- **Categories with reassignment guard**: Manage expense and income categories with custom colors, icons, and reference counts. Foreign key `RESTRICT` rules and reassignment dialogs protect referenced rows.
+- **Local bill reminders**: `AlarmManager` schedules notifications at `09:00` local time and reschedules after `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`.
+- **CSV and JSON exports**: Export date-filtered ranges to CSV or JSON. Text cells in CSV starting with `\t`, `\r`, or (after trimming leading whitespace) `=`, `+`, `-`, `@` are prefixed with `'` to block spreadsheet formula injection. Numeric `Long` columns are written as unquoted integers.
+- **Validated JSON backup and restore**: Schema v2 archives (`currency = "IDR"`) include all four tables (`Kategori`, `Transaksi`, `Pengingat`, `Kewajiban`). Restore still accepts v1 backups and legacy `"[Settlement] "` notes (`<= 215` chars). Validation enforces `MAX_INPUT_AMOUNT = 999_999_999_999L`, `VALID_EPOCH_DAYS = 0L..730_500L`, `MAX_CATEGORY_NAME_LENGTH = 36`, `MAX_NOTE_LENGTH = 100`, a `provider` cap of `100`, and `debtItems` state, date, and category checks. Restore replaces the current database instead of merging.
 
-### What Is Intentionally Omitted
+<table align="center">
+  <tr>
+    <td align="center"><img src="Asset/screenshots/tools-dark.png" width="240" alt="Finance Tracker Alat screen with theme mode, palette choices, reminders, export, and backup links"><br><b>Alat &amp; tema</b><br><sub>Nordic Cobalt, Dark · Mode, palette &amp; utilities</sub></td>
+    <td align="center"><img src="Asset/screenshots/categories-light.png" width="240" alt="Finance Tracker Kategori screen showing 8 expense and 1 income category with reference counts"><br><b>Kategori</b><br><sub>Forest Olive, Light · <code>Pengeluaran</code> 8 &amp; <code>Pemasukan</code> 1</sub></td>
+    <td align="center"><img src="Asset/screenshots/backup-light.png" width="240" alt="Finance Tracker Backup and Restore screen showing JSON v2 archive and 4-table counts"><br><b>Cadangkan &amp; pulihkan</b><br><sub>Forest Olive, Light · Arsip JSON v2 (<code>9</code>/<code>68</code>/<code>5</code>/<code>6</code>)</sub></td>
+  </tr>
+</table>
 
-- **Zero Cloud Infrastructure**: No remote servers, user auth, cloud synchronization, or telemetry collection.
-- **Single Currency (IDR)**: Monetary amounts are whole Indonesian Rupiah only; multi-currency conversions and decimal subdivisions are out of scope.
-- **Manual Bookkeeping**: No automated bank account scraping or background transaction parsing.
-- **Single-User Scope**: Local device storage without multi-tenant or multi-account user partitioning.
+## Scope limits
 
-For detailed architecture diagrams, Room entity relationships, and JSON backup schema specifications, see [TECHNICAL.md](TECHNICAL.md).
+- **Local-only SQLite**: No cloud sync, user accounts, bank API connections, or telemetry. Export a backup before wiping or switching devices.
+- **Single currency (`IDR`)**: Whole-Rupiah `Long` amounts only; fractional decimals and multi-currency conversion are out of scope.
+- **Mixed export and parser strings**: The UI and default categories are Indonesian (`id-ID`), while CSV and JSON export headers and type values stay English (`Date`, `Amount`, `Total Income`, `income`, `expense`). Legacy `"[Settlement] "` backup notes are still supported, and malformed backup JSON can show raw English `SerializationException` messages.
+- **Manual reminder logging**: `09:00` local notifications remind you on due dates and never auto-create transactions.
+- **Single-user only**: No multi-user profiles or budgeting envelopes.
 
-## Usage Notes
+## Developer docs
 
-- All transactions are tracked in whole Indonesian Rupiah (`Rp`) without decimal subdivisions.
-- Reminders notify you at 09:00 on scheduled due dates without auto-logging charges.
-- Restoring a backup replaces the current database completely rather than merging records.
-- All data remains strictly on your device; export a backup before wiping or switching devices.
+See [TECHNICAL.md](TECHNICAL.md) for architecture, Room schema details, toolchain pins, data-integrity checks, and the JSON backup specification.
+
+Commands run by CI (`.github/workflows/tests.yml`):
+
+| Task | macOS / Linux | Windows (PowerShell) |
+| :--- | :--- | :--- |
+| CI suite (unit tests, lint, release build) | `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` | `.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` |
+| Connected UI tests (API 26+) | `./gradlew :app:connectedDebugAndroidTest` | `.\gradlew.bat :app:connectedDebugAndroidTest` |
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE).

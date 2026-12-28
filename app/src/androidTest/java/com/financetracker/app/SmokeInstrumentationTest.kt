@@ -18,6 +18,6 @@ class SmokeInstrumentationTest {
   @Test
   fun bottomNavigationBar_isDisplayedOnLaunch() {
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Finance Track").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
   }
 }

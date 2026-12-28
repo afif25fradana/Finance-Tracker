@@ -20,16 +20,18 @@ Technical documentation covering architecture, build setup, testing, and securit
 
 Finance Tracker follows a single-activity architecture built with Android Jetpack libraries:
 
-- Presentation: Jetpack Compose (Material 3) with unidirectional data flow (UDF). Screens observe immutable UI state flows from ViewModels.
-- Persistence: Room SQLite database with Flow-based DAOs and transactional operations.
-- Navigation: Navigation Compose with a four-tab bottom navigation bar (`Dashboard`, `Add`, `History`, `Categories`) and sub-routes for reminders, export, and backup.
-- Charts: Vico for cashflow bars and spending trend lines.
-- Serialization: Kotlinx Serialization for JSON backup files.
+- Presentation: Jetpack Compose (Material 3, Compose BOM `2026.09.00`) with unidirectional data flow (UDF), bundled `Manrope`/`Inter` fonts, and live theme/palette switching (`Forest Olive` default, `Nordic Cobalt`; `SYSTEM`/`LIGHT`/`DARK`) stored via `SharedPreferences` + `StateFlow<ThemeConfig>` in `ThemePreferences.kt`.
+- Persistence: Room `2.8.5` SQLite database (`version = 3`, `exportSchema = true`, committed baseline `app/schemas/com.financetracker.app.data.AppDatabase/3.json`) with Flow-based DAOs and transactional operations.
+- Navigation: Navigation Compose `2.10.2` with a 5-slot bottom bar: four Indonesian tabs (`Beranda`, `Riwayat`, `Kategori`, `Alat`) plus a center `+` Add button. Reminders, export, and backup are accessed via `Alat`.
+- Charts: Vico `3.4.0` for `Arus kas 5 bulan` grouped bars and `Tren pengeluaran` trend lines; `Pengeluaran bulan ini` uses custom Compose horizontal progress bars.
+- Serialization: Kotlinx Serialization `1.13.0` for JSON backup files.
 - Reminders: `AlarmManager` with `BroadcastReceiver` to post notifications on scheduled due dates across device reboots.
 
 ```
 Finance-Track/
 ├── app/
+│   ├── schemas/com.financetracker.app.data.AppDatabase/
+│   │   └── 3.json                                # Exported Room schema baseline (version 3)
 │   ├── src/
 │   │   ├── main/
 │   │   │   ├── AndroidManifest.xml
@@ -78,8 +80,15 @@ Finance-Track/
 │   │   │   │       ├── export/                   # Export screen
 │   │   │   │       ├── history/                  # Transaction history list screen
 │   │   │   │       ├── recurring/                # Recurring bill reminders screen
-│   │   │   │       └── theme/                    # Material 3 theme and color tokens
-│   │   │   └── res/                              # Drawables, mipmaps, and app resources
+│   │   │   │       ├── tools/
+│   │   │   │       │   └── ToolsScreen.kt        # Theme/palette controls and links to reminders, export, backup
+│   │   │   │       └── theme/                    # Material 3 theme, palettes, typography, and ThemePreferences.kt
+│   │   │   │           ├── Color.kt
+│   │   │   │           ├── Theme.kt
+│   │   │   │           ├── ThemePreferences.kt
+│   │   │   │           └── Type.kt
+│   │   │   └── res/                              # Drawables, fonts, mipmaps, and app resources
+│   │   │       └── font/                         # inter_{regular,medium,semibold}.ttf, manrope_{semibold,bold,extrabold}.ttf
 │   │   ├── test/                                 # Unit test suites covering ViewModels, DAOs, and utilities
 │   │   └── androidTest/                          # Compose UI and Room instrumentation tests
 │   └── build.gradle.kts                          # Module build script and dependency declarations
@@ -93,12 +102,12 @@ Finance-Track/
 
 ## Prerequisites & Toolchain
 
-- **JDK**: Java Development Kit 21 or higher (Android Studio bundled JBR works out of the box).
+- **JDK**: Java Development Kit 21 for compilation and CI (`jvmToolchain(21)`, CI uses Temurin 21). Any `gradle/gradle-daemon-jvm.properties` pinning a different daemon JVM (such as 25) is a local, gitignored file (not tracked in the repository).
 - **Android SDK**:
   - `minSdk`: 26 (Android 8.0 Oreo)
   - `targetSdk`: 36 (Android 16)
-  - `compileSdk`: 36
-- **Gradle**: Managed automatically via the included Gradle wrapper (`gradlew` / `gradlew.bat`), using Gradle 9.9.4.
+  - `compileSdk`: 37
+- **Toolchain pins**: AGP `9.5.3`, Gradle `9.9.4` (`gradlew` / `gradlew.bat`), Kotlin `2.4.21`, KSP `2.3.16`, Compose BOM `2026.09.00`, Navigation Compose `2.10.2`, Lifecycle `2.11.1`, Room `2.8.5`, Vico `3.4.0`, Coroutines `1.11.0`, Serialization `1.13.0`, Robolectric `4.18.1`.
 
 ---
 
@@ -180,9 +189,9 @@ Instrumented tests cover UI interactions, process death restoration, and databas
 ## Data Integrity & Security Safeguards
 
 - Zero network permissions: The manifest omits `android.permission.INTERNET`. The app cannot open network sockets.
-- Atomic settlement bridge idempotency: Inside `DebtDao.settleDebt()`, an atomic Room transaction verifies `status == UNPAID` before recording cashflow transactions. Repeated invocations return the existing settlement transaction ID without generating duplicate cash deductions on rapid taps.
+- Atomic settlement bridge idempotency: Inside `DebtDao.settleDebt()`, an atomic Room transaction verifies `status == UNPAID` before recording cashflow transactions with the default prefix `"[Pelunasan] "` (clamped to `MAX_NOTE_LENGTH = 100`). Repeated invocations return the existing settlement transaction ID without generating duplicate cash deductions on rapid taps. `BackupValidator` keeps compatibility with legacy `"[Settlement] "` transaction notes (`<= 215` chars).
 - Foreign key RESTRICT protection: SQLite foreign keys enforce `ON DELETE RESTRICT` from child records (`transactions`, `recurring_items`, `debt_items`) referencing `categories.id`. Category deletion requires reassignment in the UI, and backup restoration performs child-first deletion to prevent constraint violations.
-- Backup validation: `BackupValidator` checks all JSON payloads before database insertion, enforcing schema versions (1..2), positive amounts (`amount > 0`), valid category associations, non-empty names/providers, and field length limits (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`).
+- Backup validation: `BackupValidator` checks all JSON payloads before database insertion, enforcing schema versions (`1..2`), `currency == "IDR"`, positive amounts capped at `MAX_INPUT_AMOUNT = 999_999_999_999L`, `VALID_EPOCH_DAYS = 0L..730_500L`, valid category associations, non-empty names/providers, field length limits (`MAX_NOTE_LENGTH = 100`, `MAX_CATEGORY_NAME_LENGTH = 36`, `provider <= 100`), and `debtItems` status/date/category invariants (`UNPAID` rows must have null `settledDate`/`settlementTxId`; `SETTLED` rows require `settledDate`; `BORROWED` maps to `EXPENSE` and `LENT` maps to `INCOME`).
 - CSV formula injection protection: In `Exporter.kt`, `csvEscape()` checks text cells for leading `\t`, `\r`, or (after `trimStart()`) `=`, `+`, `-`, `@` and prefixes them unconditionally with a single quote (`'`), while numeric `Long` columns (`Amount`, `Total Income`, `Total Expenses`, `Net Balance`) bypass `csvEscape()` and serialize directly as unquoted integers.
 - User-facing error handling: Error dialogs show sanitized messages rather than raw database paths or stack traces.
 - Coroutine lifecycle safety: ViewModel coroutines rethrow `CancellationException` to preserve structured concurrency and reset in-flight state flags on failures.
@@ -200,10 +209,10 @@ Backups are exported as UTF-8 encoded JSON with schema version `2`:
   "currency": "IDR",
   "createdAt": "2026-10-01T10:00:00Z",
   "categories": [
-    { "id": 1, "name": "Food & Dining", "type": "EXPENSE", "color": 4294198070, "icon": "restaurant", "isDefault": true }
+    { "id": 1, "name": "Makan & Minum", "type": "EXPENSE", "color": 4294198070, "icon": "restaurant", "isDefault": true }
   ],
   "transactions": [
-    { "id": 1, "amount": 25000, "type": "EXPENSE", "categoryId": 1, "date": 20728, "note": "Lunch" }
+    { "id": 1, "amount": 25000, "type": "EXPENSE", "categoryId": 1, "date": 20728, "note": "Makan siang" }
   ],
   "recurringItems": [
     { "id": 1, "amount": 150000, "categoryId": 1, "frequency": "MONTHLY", "nextDueDate": 20758 }
@@ -215,9 +224,9 @@ Backups are exported as UTF-8 encoded JSON with schema version `2`:
 }
 ```
 
-Dates are represented as integer epoch days (`LocalDate.toEpochDay()`), and amounts are stored as whole-number 64-bit integers (`Long`).
+Dates are represented as integer epoch days (`LocalDate.toEpochDay()`), and amounts are stored as whole-number 64-bit integers (`Long`). English category names and notes from earlier exports remain valid.
 
-Legacy version 1 backups continue to restore seamlessly with default empty debt items.
+Legacy version 1 backups still restore with default empty debt items.
 
 ---
 

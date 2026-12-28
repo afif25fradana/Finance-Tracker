@@ -148,7 +148,7 @@ fun DashboardScreen(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text(
-            text = "Finance Track",
+            text = "Finance Tracker",
             style = MaterialTheme.typography.headlineMedium,
             color = colorScheme.onBackground
           )

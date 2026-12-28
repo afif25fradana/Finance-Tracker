@@ -26,7 +26,7 @@ class NavigationInstrumentationTest {
   fun bottomNavigation_switchesAllTabsAndUpdatesCurrentRoute() {
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
-    composeTestRule.onNodeWithText("Finance Track").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
@@ -72,7 +72,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_dashboard").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
-    composeTestRule.onNodeWithText("Finance Track").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
