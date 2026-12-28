@@ -177,9 +177,11 @@ class DashboardViewModelTest {
     val catDao = FakeCategoryDao(emptyList())
 
     val viewModel = DashboardViewModel(transactionDao = txDao, categoryDao = catDao)
+    org.junit.Assert.assertFalse(viewModel.uiState.value.isLoaded)
 
     val state = viewModel.uiState.first { it.monthLabel.isNotEmpty() }
 
+    assertTrue(state.isLoaded)
     assertEquals(0L, state.balance)
     assertEquals(0L, state.monthIncome)
     assertEquals(0L, state.monthExpense)
@@ -494,11 +496,11 @@ class DashboardViewModelTest {
     assertEquals(300_000L, state.categories.single().amount)
     assertEquals(1.0f, state.categories.single().fraction, 0.001f)
 
-    assertEquals("Lainnya", state.recent[1].categoryName)
+    assertEquals("Kategori tidak diketahui", state.recent[1].categoryName)
     assertEquals(0xFF8A8A8A, state.recent[1].categoryColor)
     assertEquals("", state.recent[1].categoryIcon)
 
-    assertEquals("Tidak diketahui", state.unpaidDebts.single().categoryName)
+    assertEquals("Kategori tidak diketahui", state.unpaidDebts.single().categoryName)
     assertEquals(0xFF8A8A8A, state.unpaidDebts.single().categoryColor)
     assertEquals("", state.unpaidDebts.single().categoryIcon)
     assertEquals(100_000L, state.paylaterTotal)

@@ -76,7 +76,7 @@ const val MAX_AMOUNT_DIGITS = 12
 const val MAX_CATEGORY_NAME_LENGTH = 36
 const val MAX_NOTE_LENGTH = 100
 const val MAX_SEARCH_QUERY_LENGTH = 50
-private const val MAX_INPUT_AMOUNT = 999_999_999_999L
+const val MAX_INPUT_AMOUNT = 999_999_999_999L
 
 fun addPresetToAmount(current: String, preset: Long): String {
   val base = current.toLongOrNull() ?: 0L

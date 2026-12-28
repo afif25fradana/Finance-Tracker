@@ -64,7 +64,7 @@ abstract class DebtDao {
     }
 
     val txType = if (debt.type == DebtType.LENT) TransactionType.INCOME else TransactionType.EXPENSE
-    val noteText = (settlementNote ?: "[Settlement] ${debt.provider}${if (debt.note.isNotBlank()) ": " + debt.note else ""}")
+    val noteText = (settlementNote ?: "[Pelunasan] ${debt.provider}${if (debt.note.isNotBlank()) ": " + debt.note else ""}")
       .take(MAX_NOTE_LENGTH)
 
     val txId = insertTransaction(

@@ -426,6 +426,10 @@ class AddEditTransactionViewModel(
   fun onDeleteHandled() { _deleted.value = false }
 
   fun delete() {
+    missingRecordError?.let { msg ->
+      _uiState.update { it.copy(error = msg) }
+      return
+    }
     val id = transactionId ?: return
     if (saving || deleting) return
     deleting = true

@@ -36,7 +36,8 @@ data class HistoryUiState(
   val availableCategories: List<Category> = emptyList(),
   val totalCount: Int = 0,
   val matchedCount: Int = 0,
-  val months: List<HistoryMonth> = emptyList()
+  val months: List<HistoryMonth> = emptyList(),
+  val isLoaded: Boolean = false
 ) {
   val hasActiveFilters: Boolean
     get() = searchQuery.isNotBlank() || typeFilter != null || categoryFilterId != null
@@ -83,7 +84,7 @@ class HistoryViewModel(
           dateEpochDay = tx.date,
           amount = tx.amount,
           type = tx.type,
-          categoryName = category?.name ?: "Kategori dihapus",
+          categoryName = category?.name ?: "Kategori tidak diketahui",
           categoryColor = category?.color ?: 0xFF8A8A8A,
           categoryIcon = category?.icon ?: ""
         )
@@ -118,7 +119,8 @@ class HistoryViewModel(
         availableCategories = visibleCategories,
         totalCount = transactions.size,
         matchedCount = filtered.size,
-        months = months
+        months = months,
+        isLoaded = true
       )
     }.flowOn(Dispatchers.Default)
       .stateIn(

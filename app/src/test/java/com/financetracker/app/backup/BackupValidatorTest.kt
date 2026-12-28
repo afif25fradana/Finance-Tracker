@@ -337,4 +337,161 @@ class BackupValidatorTest {
     )
     assertEquals(BackupResult.Valid(f), BackupValidator.validate(f))
   }
+
+  @Test
+  fun validate_amountsAboveMaxInputAmount_areInvalid() {
+    val tooLarge = 1_000_000_000_000L
+
+    val txResult = invalid(
+      BackupValidator.validate(file(transactions = listOf(transaction().copy(amount = tooLarge))))
+    )
+    assertEquals("transactions[0].amount", txResult.field)
+
+    val recResult = invalid(
+      BackupValidator.validate(file(recurringItems = listOf(recurring().copy(amount = tooLarge))))
+    )
+    assertEquals("recurringItems[0].amount", recResult.field)
+
+    val debtResult = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(amount = tooLarge))))
+    )
+    assertEquals("debtItems[0].amount", debtResult.field)
+  }
+
+  @Test
+  fun validate_amountsAtMaxInputAmount_areValid() {
+    val maxAmount = 999_999_999_999L
+    val validFile = file(
+      transactions = listOf(transaction().copy(amount = maxAmount)),
+      recurringItems = listOf(recurring().copy(amount = maxAmount)),
+      debtItems = listOf(debt(amount = maxAmount))
+    )
+    assertEquals(BackupResult.Valid(validFile), BackupValidator.validate(validFile))
+  }
+
+  @Test
+  fun validate_transactionCategoryTypeMismatch_isInvalid() {
+    val incomeCat = BackupCategory(2L, "Salary", TransactionType.INCOME.name, 0xFF00FF00, "payments", true)
+    val expenseCat = category(id = 1L)
+
+    val r = invalid(
+      BackupValidator.validate(
+        file(
+          categories = listOf(expenseCat, incomeCat),
+          transactions = listOf(transaction(categoryId = 2L, type = TransactionType.EXPENSE.name))
+        )
+      )
+    )
+    assertEquals("transactions[0].categoryId", r.field)
+  }
+
+  @Test
+  fun validate_debtCategoryTypeMismatch_isInvalid() {
+    val incomeCat = BackupCategory(2L, "Salary", TransactionType.INCOME.name, 0xFF00FF00, "payments", true)
+    val expenseCat = category(id = 1L)
+
+    val borrowedMismatch = invalid(
+      BackupValidator.validate(
+        file(
+          categories = listOf(expenseCat, incomeCat),
+          debtItems = listOf(debt(type = "BORROWED", categoryId = 2L))
+        )
+      )
+    )
+    assertEquals("debtItems[0].categoryId", borrowedMismatch.field)
+
+    val lentMismatch = invalid(
+      BackupValidator.validate(
+        file(
+          categories = listOf(expenseCat, incomeCat),
+          debtItems = listOf(debt(type = "LENT", categoryId = 1L))
+        )
+      )
+    )
+    assertEquals("debtItems[0].categoryId", lentMismatch.field)
+
+    val lentValid = BackupValidator.validate(
+      file(
+        categories = listOf(expenseCat, incomeCat),
+        debtItems = listOf(debt(type = "LENT", categoryId = 2L))
+      )
+    )
+    assertTrue(lentValid is BackupResult.Valid)
+  }
+
+  @Test
+  fun validate_errorMessagesAreIndonesian() {
+    val schema = invalid(BackupValidator.validate(file(schemaVersion = 99)))
+    assertEquals("Versi skema cadangan 99 tidak didukung. Aplikasi ini mendukung versi 1 hingga 2.", schema.reason)
+
+    val currency = invalid(BackupValidator.validate(file(currency = "USD")))
+    assertEquals("Mata uang \"USD\" tidak didukung. Gunakan \"IDR\".", currency.reason)
+
+    val badCatType = invalid(BackupValidator.validate(file(categories = listOf(category().copy(type = "TRANSFER")))))
+    assertEquals("Tipe kategori \"TRANSFER\" tidak dikenal.", badCatType.reason)
+
+    val badTxDate = invalid(BackupValidator.validate(file(transactions = listOf(transaction().copy(date = -1L)))))
+    assertEquals("Tanggal harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan -1.", badTxDate.reason)
+
+    val badRecDate = invalid(BackupValidator.validate(file(recurringItems = listOf(recurring().copy(nextDueDate = -1L)))))
+    assertEquals("Tanggal jatuh tempo berikutnya harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan -1.", badRecDate.reason)
+
+    val badDebtDueDate = invalid(BackupValidator.validate(file(debtItems = listOf(debt(dueDate = -1L)))))
+    assertEquals("Tanggal jatuh tempo harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan -1.", badDebtDueDate.reason)
+
+    val badSettledDate = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = -1L))))
+    )
+    assertEquals("Tanggal pelunasan harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan -1.", badSettledDate.reason)
+
+    val missingCat = invalid(BackupValidator.validate(file(transactions = listOf(transaction(categoryId = 99)))))
+    assertEquals("ID kategori 99 tidak ditemukan dalam daftar kategori cadangan.", missingCat.reason)
+
+    val unpaidWithMeta = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "UNPAID", settledDate = 20200L))))
+    )
+    assertEquals(
+      "Kewajiban yang belum lunas tidak boleh memiliki tanggal pelunasan atau ID transaksi pelunasan.",
+      unpaidWithMeta.reason
+    )
+
+    val settledNoDate = invalid(
+      BackupValidator.validate(file(debtItems = listOf(debt(status = "SETTLED", settledDate = null))))
+    )
+    assertEquals("Kewajiban yang sudah lunas wajib memiliki tanggal pelunasan.", settledNoDate.reason)
+
+    val incomeCat = BackupCategory(2L, "Salary", TransactionType.INCOME.name, 0xFF00FF00, "payments", true)
+    val txMismatch = invalid(
+      BackupValidator.validate(
+        file(
+          categories = listOf(category(id = 1L), incomeCat),
+          transactions = listOf(transaction(categoryId = 2L, type = TransactionType.EXPENSE.name))
+        )
+      )
+    )
+    assertEquals("Tipe transaksi Pengeluaran tidak sesuai dengan tipe kategori Pemasukan.", txMismatch.reason)
+
+    val borrowedMismatch = invalid(
+      BackupValidator.validate(
+        file(
+          categories = listOf(category(id = 1L), incomeCat),
+          debtItems = listOf(debt(type = "BORROWED", categoryId = 2L))
+        )
+      )
+    )
+    assertEquals("Tipe kewajiban Utang memerlukan kategori Pengeluaran; ditemukan kategori Pemasukan.", borrowedMismatch.reason)
+
+    val lentMismatch = invalid(
+      BackupValidator.validate(
+        file(
+          categories = listOf(category(id = 1L), incomeCat),
+          debtItems = listOf(debt(type = "LENT", categoryId = 1L))
+        )
+      )
+    )
+    assertEquals("Tipe kewajiban Piutang memerlukan kategori Pemasukan; ditemukan kategori Pengeluaran.", lentMismatch.reason)
+
+    val dupId = invalid(BackupValidator.validate(file(categories = listOf(category(1), category(1)))))
+    assertEquals("ID duplikat: 1.", dupId.reason)
+  }
 }

@@ -20,7 +20,7 @@ import com.financetracker.app.data.entity.TransactionType
 @Database(
   entities = [Category::class, Transaction::class, RecurringItem::class, DebtItem::class],
   version = 3,
-  exportSchema = false
+  exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
   abstract fun categoryDao(): CategoryDao

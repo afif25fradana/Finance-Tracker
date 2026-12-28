@@ -111,8 +111,10 @@ class RecurringViewModelTest {
     val catDao = FakeCategoryDao(listOf(cat))
 
     val viewModel = RecurringViewModel(dummyContext, recDao, catDao)
+    org.junit.Assert.assertFalse(viewModel.uiState.value.isLoaded)
 
     val state = viewModel.uiState.first { it.rows.isNotEmpty() }
+    assertTrue(state.isLoaded)
     assertEquals(1, state.rows.size)
     assertEquals(10L, state.rows[0].item.id)
     assertEquals("Housing", state.rows[0].category?.name)

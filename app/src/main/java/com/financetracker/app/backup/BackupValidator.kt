@@ -5,6 +5,7 @@ import com.financetracker.app.data.entity.DebtType
 import com.financetracker.app.data.entity.RecurringFrequency
 import com.financetracker.app.data.entity.TransactionType
 import com.financetracker.app.ui.components.MAX_CATEGORY_NAME_LENGTH
+import com.financetracker.app.ui.components.MAX_INPUT_AMOUNT
 import com.financetracker.app.ui.components.MAX_NOTE_LENGTH
 
 object BackupValidator {
@@ -22,13 +23,13 @@ object BackupValidator {
     if (file.schemaVersion !in SUPPORTED_SCHEMA_VERSIONS) {
       return BackupResult.Invalid(
         "schemaVersion",
-        "Unsupported backup schema version ${file.schemaVersion}; this app supports 1..$BACKUP_SCHEMA_VERSION."
+        "Versi skema cadangan ${file.schemaVersion} tidak didukung. Aplikasi ini mendukung versi 1 hingga $BACKUP_SCHEMA_VERSION."
       )
     }
     if (file.currency != BACKUP_CURRENCY) {
       return BackupResult.Invalid(
         "currency",
-        "Unsupported currency \"${file.currency}\"; expected \"$BACKUP_CURRENCY\"."
+        "Mata uang \"${file.currency}\" tidak didukung. Gunakan \"$BACKUP_CURRENCY\"."
       )
     }
 
@@ -37,34 +38,40 @@ object BackupValidator {
       if (cat.name.isBlank()) {
         return BackupResult.Invalid(
           "categories[$index].name",
-          "Category name must not be blank."
+          "Nama kategori tidak boleh kosong."
         )
       }
       if (cat.name.length > MAX_CATEGORY_NAME_LENGTH) {
         return BackupResult.Invalid(
           "categories[$index].name",
-          "Category name exceeds maximum length of $MAX_CATEGORY_NAME_LENGTH."
+          "Nama kategori melebihi batas maksimum $MAX_CATEGORY_NAME_LENGTH karakter."
         )
       }
       if (cat.type !in TRANSACTION_TYPES) {
         return BackupResult.Invalid(
           "categories[$index].type",
-          "Unknown transaction type \"${cat.type}\"."
+          "Tipe kategori \"${cat.type}\" tidak dikenal."
         )
       }
     }
 
-    val categoryIds = file.categories.map { it.id }.toSet()
+    val categoryTypesById = file.categories.associate { it.id to it.type }
 
     validateIds("transactions", file.transactions.map { it.id })?.let { return it }
     file.transactions.forEachIndexed { index, tx ->
       if (tx.amount <= 0) {
-        return BackupResult.Invalid("transactions[$index].amount", "Amount must be positive; found ${tx.amount}.")
+        return BackupResult.Invalid("transactions[$index].amount", "Nominal harus lebih dari nol; ditemukan ${tx.amount}.")
+      }
+      if (tx.amount > MAX_INPUT_AMOUNT) {
+        return BackupResult.Invalid(
+          "transactions[$index].amount",
+          "Nominal melebihi batas maksimum $MAX_INPUT_AMOUNT; ditemukan ${tx.amount}."
+        )
       }
       if (tx.date !in VALID_EPOCH_DAYS) {
         return BackupResult.Invalid(
           "transactions[$index].date",
-          "Date must be between 0 and 730500 epoch days; found ${tx.date}."
+          "Tanggal harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan ${tx.date}."
         )
       }
       val maxNoteLength = if (tx.note.startsWith(LEGACY_SETTLEMENT_PREFIX)) {
@@ -75,16 +82,21 @@ object BackupValidator {
       if (tx.note.length > maxNoteLength) {
         return BackupResult.Invalid(
           "transactions[$index].note",
-          "Note exceeds maximum length of $maxNoteLength."
+          "Catatan melebihi batas maksimum $maxNoteLength karakter."
         )
       }
       if (tx.type !in TRANSACTION_TYPES) {
-        return BackupResult.Invalid("transactions[$index].type", "Unknown transaction type \"${tx.type}\".")
+        return BackupResult.Invalid("transactions[$index].type", "Tipe transaksi \"${tx.type}\" tidak dikenal.")
       }
-      if (tx.categoryId !in categoryIds) {
+      val categoryType = categoryTypesById[tx.categoryId]
+        ?: return BackupResult.Invalid(
+          "transactions[$index].categoryId",
+          "ID kategori ${tx.categoryId} tidak ditemukan dalam daftar kategori cadangan."
+        )
+      if (tx.type != categoryType) {
         return BackupResult.Invalid(
           "transactions[$index].categoryId",
-          "categoryId ${tx.categoryId} is not present in this backup's categories."
+          "Tipe transaksi ${if (tx.type == TransactionType.EXPENSE.name) "Pengeluaran" else "Pemasukan"} tidak sesuai dengan tipe kategori ${if (categoryType == TransactionType.EXPENSE.name) "Pengeluaran" else "Pemasukan"}."
         )
       }
     }
@@ -92,24 +104,30 @@ object BackupValidator {
     validateIds("recurringItems", file.recurringItems.map { it.id })?.let { return it }
     file.recurringItems.forEachIndexed { index, item ->
       if (item.amount <= 0) {
-        return BackupResult.Invalid("recurringItems[$index].amount", "Amount must be positive; found ${item.amount}.")
+        return BackupResult.Invalid("recurringItems[$index].amount", "Nominal harus lebih dari nol; ditemukan ${item.amount}.")
+      }
+      if (item.amount > MAX_INPUT_AMOUNT) {
+        return BackupResult.Invalid(
+          "recurringItems[$index].amount",
+          "Nominal melebihi batas maksimum $MAX_INPUT_AMOUNT; ditemukan ${item.amount}."
+        )
       }
       if (item.nextDueDate !in VALID_EPOCH_DAYS) {
         return BackupResult.Invalid(
           "recurringItems[$index].nextDueDate",
-          "Next due date must be between 0 and 730500 epoch days; found ${item.nextDueDate}."
+          "Tanggal jatuh tempo berikutnya harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan ${item.nextDueDate}."
         )
       }
       if (item.frequency !in FREQUENCIES) {
         return BackupResult.Invalid(
           "recurringItems[$index].frequency",
-          "Unknown frequency \"${item.frequency}\"."
+          "Frekuensi \"${item.frequency}\" tidak dikenal."
         )
       }
-      if (item.categoryId !in categoryIds) {
+      if (item.categoryId !in categoryTypesById) {
         return BackupResult.Invalid(
           "recurringItems[$index].categoryId",
-          "categoryId ${item.categoryId} is not present in this backup's categories."
+          "ID kategori ${item.categoryId} tidak ditemukan dalam daftar kategori cadangan."
         )
       }
     }
@@ -117,66 +135,82 @@ object BackupValidator {
     validateIds("debtItems", file.debtItems.map { it.id })?.let { return it }
     file.debtItems.forEachIndexed { index, debt ->
       if (debt.amount <= 0) {
-        return BackupResult.Invalid("debtItems[$index].amount", "Amount must be positive; found ${debt.amount}.")
+        return BackupResult.Invalid("debtItems[$index].amount", "Nominal harus lebih dari nol; ditemukan ${debt.amount}.")
+      }
+      if (debt.amount > MAX_INPUT_AMOUNT) {
+        return BackupResult.Invalid(
+          "debtItems[$index].amount",
+          "Nominal melebihi batas maksimum $MAX_INPUT_AMOUNT; ditemukan ${debt.amount}."
+        )
       }
       if (debt.dueDate !in VALID_EPOCH_DAYS) {
         return BackupResult.Invalid(
           "debtItems[$index].dueDate",
-          "Due date must be between 0 and 730500 epoch days; found ${debt.dueDate}."
+          "Tanggal jatuh tempo harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan ${debt.dueDate}."
         )
       }
       if (debt.provider.isBlank()) {
         return BackupResult.Invalid(
           "debtItems[$index].provider",
-          "Provider must not be blank."
+          "Nama penyedia atau pihak terkait tidak boleh kosong."
         )
       }
       if (debt.provider.length > MAX_NOTE_LENGTH) {
         return BackupResult.Invalid(
           "debtItems[$index].provider",
-          "Provider exceeds maximum length of $MAX_NOTE_LENGTH."
+          "Nama penyedia melebihi batas maksimum $MAX_NOTE_LENGTH karakter."
         )
       }
       if (debt.note.length > MAX_NOTE_LENGTH) {
         return BackupResult.Invalid(
           "debtItems[$index].note",
-          "Note exceeds maximum length of $MAX_NOTE_LENGTH."
+          "Catatan melebihi batas maksimum $MAX_NOTE_LENGTH karakter."
         )
       }
       if (debt.settledDate != null && debt.settledDate !in VALID_EPOCH_DAYS) {
         return BackupResult.Invalid(
           "debtItems[$index].settledDate",
-          "Settled date must be between 0 and 730500 epoch days; found ${debt.settledDate}."
+          "Tanggal pelunasan harus antara 0 dan 730.500 hari sejak 1 Januari 1970; ditemukan ${debt.settledDate}."
         )
       }
       if (debt.settlementTxId != null && debt.settlementTxId <= 0) {
         return BackupResult.Invalid(
           "debtItems[$index].settlementTxId",
-          "Settlement transaction id must be positive; found ${debt.settlementTxId}."
+          "ID transaksi pelunasan harus lebih dari nol; ditemukan ${debt.settlementTxId}."
         )
       }
       if (debt.type !in DEBT_TYPES) {
-        return BackupResult.Invalid("debtItems[$index].type", "Unknown debt type \"${debt.type}\".")
+        return BackupResult.Invalid("debtItems[$index].type", "Tipe kewajiban \"${debt.type}\" tidak dikenal.")
       }
       if (debt.status !in DEBT_STATUSES) {
-        return BackupResult.Invalid("debtItems[$index].status", "Unknown debt status \"${debt.status}\".")
+        return BackupResult.Invalid("debtItems[$index].status", "Status kewajiban \"${debt.status}\" tidak dikenal.")
       }
       if (debt.status == DebtStatus.UNPAID.name && (debt.settledDate != null || debt.settlementTxId != null)) {
         return BackupResult.Invalid(
           "debtItems[$index].status",
-          "Unpaid debt must not have settledDate or settlementTxId."
+          "Kewajiban yang belum lunas tidak boleh memiliki tanggal pelunasan atau ID transaksi pelunasan."
         )
       }
       if (debt.status == DebtStatus.SETTLED.name && debt.settledDate == null) {
         return BackupResult.Invalid(
           "debtItems[$index].settledDate",
-          "Settled debt must have settledDate."
+          "Kewajiban yang sudah lunas wajib memiliki tanggal pelunasan."
         )
       }
-      if (debt.categoryId !in categoryIds) {
+      val categoryType = categoryTypesById[debt.categoryId]
+        ?: return BackupResult.Invalid(
+          "debtItems[$index].categoryId",
+          "ID kategori ${debt.categoryId} tidak ditemukan dalam daftar kategori cadangan."
+        )
+      val expectedCategoryType = if (debt.type == DebtType.BORROWED.name) {
+        TransactionType.EXPENSE.name
+      } else {
+        TransactionType.INCOME.name
+      }
+      if (categoryType != expectedCategoryType) {
         return BackupResult.Invalid(
           "debtItems[$index].categoryId",
-          "categoryId ${debt.categoryId} is not present in this backup's categories."
+          "Tipe kewajiban ${if (debt.type == DebtType.BORROWED.name) "Utang" else "Piutang"} memerlukan kategori ${if (expectedCategoryType == TransactionType.EXPENSE.name) "Pengeluaran" else "Pemasukan"}; ditemukan kategori ${if (categoryType == TransactionType.EXPENSE.name) "Pengeluaran" else "Pemasukan"}."
         )
       }
     }
@@ -186,11 +220,11 @@ object BackupValidator {
 
   private fun validateIds(arrayName: String, ids: List<Long>): BackupResult.Invalid? {
     for (id in ids) {
-      if (id <= 0) return BackupResult.Invalid(arrayName, "Ids must be positive; found $id.")
+      if (id <= 0) return BackupResult.Invalid(arrayName, "ID harus lebih dari nol; ditemukan $id.")
     }
     val seen = HashSet<Long>()
     for (id in ids) {
-      if (!seen.add(id)) return BackupResult.Invalid(arrayName, "Duplicate id $id.")
+      if (!seen.add(id)) return BackupResult.Invalid(arrayName, "ID duplikat: $id.")
     }
     return null
   }

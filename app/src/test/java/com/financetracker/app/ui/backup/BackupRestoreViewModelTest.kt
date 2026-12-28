@@ -2,6 +2,7 @@ package com.financetracker.app.ui.backup
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
 import com.financetracker.app.backup.BackupCategory
@@ -84,6 +85,11 @@ class BackupRestoreViewModelTest {
       return existingRecurring
     }
     override suspend fun getAllDebtItemsOnce(): List<DebtItem> = existingDebtItems
+
+    override suspend fun readAllSnapshot(): com.financetracker.app.data.dao.BackupSnapshot {
+      executionLog += "readAllSnapshot"
+      return super.readAllSnapshot()
+    }
 
     override suspend fun clearTransactions() { executionLog += "clearTransactions" }
     override suspend fun clearRecurring() { executionLog += "clearRecurring" }
@@ -548,5 +554,96 @@ class BackupRestoreViewModelTest {
     assertEquals(2, counts.transactions)
     assertEquals(1, counts.recurringItems)
     assertEquals(1, counts.debtItems)
+  }
+
+  @Test
+  fun refreshCounts_whenDaoThrows_surfacesErrorAndClearsOnRetry() = runTest(testDispatcher) {
+    var shouldThrow = true
+    val flakyDao = object : FakeBackupDao() {
+      override suspend fun getAllCategoriesOnce(): List<Category> {
+        if (shouldThrow) throw RuntimeException("DB read failed")
+        return super.getAllCategoriesOnce()
+      }
+    }.apply {
+      existingCategories.add(
+        Category(id = 1L, name = "Food", type = TransactionType.EXPENSE, color = 0xFF123456, icon = "restaurant", isDefault = true)
+      )
+    }
+    val viewModel = BackupRestoreViewModel(
+      context = dummyContext,
+      backupDao = flakyDao,
+      ioDispatcher = testDispatcher
+    )
+
+    viewModel.refreshCounts()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isError)
+    assertEquals("Gagal memuat jumlah data.", viewModel.uiState.value.message)
+
+    shouldThrow = false
+    viewModel.refreshCounts()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isError)
+    assertNull(viewModel.uiState.value.message)
+    assertEquals(1, viewModel.uiState.value.tableCounts.categories)
+  }
+
+  @Test
+  fun refreshCounts_whenSucceeds_preservesSavedStateHandleMessage() = runTest(testDispatcher) {
+    val savedMsg = "Gagal membuat cadangan. Tidak dapat menulis file."
+    val savedState = SavedStateHandle(
+      mapOf(
+        "backup_message" to savedMsg,
+        "backup_is_error" to true
+      )
+    )
+    val dao = FakeBackupDao().apply {
+      existingCategories.add(
+        Category(id = 1L, name = "Food", type = TransactionType.EXPENSE, color = 0xFF123456, icon = "restaurant", isDefault = true)
+      )
+    }
+    val viewModel = BackupRestoreViewModel(
+      context = dummyContext,
+      backupDao = dao,
+      savedStateHandle = savedState,
+      ioDispatcher = testDispatcher
+    )
+
+    viewModel.refreshCounts()
+    advanceUntilIdle()
+
+    assertEquals(savedMsg, viewModel.uiState.value.message)
+    assertTrue(viewModel.uiState.value.isError)
+    assertEquals(savedMsg, savedState.get<String>("backup_message"))
+    assertEquals(true, savedState.get<Boolean>("backup_is_error"))
+  }
+
+  @Test
+  fun createBackup_usesReadAllSnapshotInsideIoDispatcher() = runTest(testDispatcher) {
+    val executionLog = mutableListOf<String>()
+    val dao = FakeBackupDao(executionLog).apply {
+      existingCategories.add(
+        Category(id = 1L, name = "Food", type = TransactionType.EXPENSE, color = 0xFF123456, icon = "restaurant", isDefault = true)
+      )
+      existingTransactions.add(
+        Transaction(id = 10L, amount = 50_000L, type = TransactionType.EXPENSE, categoryId = 1L, date = 20000L, note = "Lunch")
+      )
+    }
+    val outStream = ByteArrayOutputStream()
+    val viewModel = BackupRestoreViewModel(
+      context = RuntimeEnvironment.getApplication(),
+      backupDao = dao,
+      openOutputStream = { outStream },
+      ioDispatcher = testDispatcher
+    )
+
+    viewModel.createBackup(dummyUri)
+    advanceUntilIdle()
+
+    assertTrue("Expected readAllSnapshot to be called", "readAllSnapshot" in executionLog)
+    assertFalse(viewModel.uiState.value.isError)
+    assertTrue(outStream.size() > 0)
   }
 }

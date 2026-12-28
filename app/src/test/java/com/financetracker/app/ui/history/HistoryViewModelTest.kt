@@ -239,4 +239,24 @@ class HistoryViewModelTest {
     assertNull(reset.categoryFilterId)
     assertEquals(2, reset.matchedCount)
   }
+
+  @Test
+  fun uiState_missingCategory_usesStandardizedFallbackLabel() = runTest(testDispatcher) {
+    val orphanTx = Transaction(1L, 50_000L, TransactionType.EXPENSE, 999L, LocalDate.of(2026, 9, 10).toEpochDay(), "Orphan")
+    val viewModel = HistoryViewModel(FakeTransactionDao(listOf(orphanTx)), FakeCategoryDao(emptyList()))
+
+    val state = viewModel.uiState.first { it.totalCount == 1 }
+    assertTrue(state.isLoaded)
+    assertEquals("Kategori tidak diketahui", state.months.single().rows.single().categoryName)
+  }
+
+  @Test
+  fun uiState_startsNotLoadedAndBecomesLoadedAfterFirstEmission() = runTest(testDispatcher) {
+    val viewModel = HistoryViewModel(FakeTransactionDao(), FakeCategoryDao())
+    org.junit.Assert.assertFalse(viewModel.uiState.value.isLoaded)
+
+    val loaded = viewModel.uiState.first { it.isLoaded }
+    assertTrue(loaded.isLoaded)
+    assertEquals(0, loaded.totalCount)
+  }
 }

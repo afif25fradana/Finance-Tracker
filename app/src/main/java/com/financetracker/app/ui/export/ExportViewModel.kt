@@ -59,6 +59,7 @@ class ExportViewModel(
     private const val KEY_FROM = "export_from"
     private const val KEY_TO = "export_to"
     private const val KEY_FORMAT = "export_format"
+    private const val COUNTS_ERROR_MSG = "Gagal menghitung transaksi untuk rentang tanggal ini."
   }
 
   private val _uiState = MutableStateFlow(
@@ -112,11 +113,20 @@ class ExportViewModel(
         val count = withContext(ioDispatcher) {
           transactionDao.getBetweenOnce(from, to).size
         }
-        _uiState.update { it.copy(matchedCount = count) }
+        _uiState.update {
+          if (it.message == COUNTS_ERROR_MSG) {
+            it.copy(matchedCount = count, message = null, isError = false)
+          } else {
+            it.copy(matchedCount = count)
+          }
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         runCatching { Log.w("ExportViewModel", "Failed to count transactions for range", e) }
+        _uiState.update {
+          it.copy(message = COUNTS_ERROR_MSG, isError = true)
+        }
       }
     }
   }

@@ -187,7 +187,7 @@ fun DashboardScreen(
               viewModel.deleteDebt(debtId)
             }
           )
-        } else {
+        } else if (state.isLoaded) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -210,7 +210,9 @@ fun DashboardScreen(
         }
       }
 
-      if (isLedgerEmpty) {
+      if (!state.isLoaded) {
+        // Defer empty-state UI until Room emits the initial snapshot.
+      } else if (isLedgerEmpty) {
         item(key = "empty_ledger") {
           Spacer(modifier = Modifier.height(16.dp))
           EmptyState(

@@ -234,6 +234,17 @@ class AddEditTransactionViewModelTest {
   @Test
   fun delete_whenDaoThrows_surfacesErrorAndDoesNotMarkDeleted() = runTest(testDispatcher) {
     val throwingDao = object : FakeTransactionDao() {
+      init {
+        currentTransaction = Transaction(
+          id = 42L,
+          amount = 50000L,
+          type = TransactionType.EXPENSE,
+          categoryId = 1L,
+          date = 20000L,
+          note = "Lunch"
+        )
+      }
+
       override suspend fun deleteById(id: Long) {
         throw RuntimeException("DB Delete Failed")
       }
@@ -500,6 +511,52 @@ class AddEditTransactionViewModelTest {
     assertFalse(viewModel.saved.value)
     assertTrue(fakeTxDao.insertedTransactions.isEmpty())
     assertTrue(fakeTxDao.updatedTransactions.isEmpty())
+  }
+
+  @Test
+  fun delete_whenGetByIdOnceThrows_blocksDeleteAndSurfacesLoadError() = runTest(testDispatcher) {
+    val throwingDao = object : FakeTransactionDao() {
+      override suspend fun getByIdOnce(id: Long): Transaction? {
+        throw RuntimeException("DB read error")
+      }
+    }
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = throwingDao,
+      categoryDao = FakeCategoryDao(),
+      transactionId = 10L
+    )
+    advanceUntilIdle()
+
+    viewModel.onAmountChange("50000")
+    assertEquals(null, viewModel.uiState.value.error)
+
+    viewModel.delete()
+    advanceUntilIdle()
+
+    assertEquals("Gagal memuat transaksi", viewModel.uiState.value.error)
+    assertFalse(viewModel.deleted.value)
+    assertTrue(throwingDao.deletedIds.isEmpty())
+  }
+
+  @Test
+  fun delete_whenTransactionNotFound_blocksDeleteAndSurfacesNotFoundError() = runTest(testDispatcher) {
+    val fakeTxDao = FakeTransactionDao().apply { currentTransaction = null }
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = fakeTxDao,
+      categoryDao = FakeCategoryDao(),
+      transactionId = 99L
+    )
+    advanceUntilIdle()
+
+    viewModel.onAmountChange("50000")
+    assertEquals(null, viewModel.uiState.value.error)
+
+    viewModel.delete()
+    advanceUntilIdle()
+
+    assertEquals("Transaksi tidak ditemukan", viewModel.uiState.value.error)
+    assertFalse(viewModel.deleted.value)
+    assertTrue(fakeTxDao.deletedIds.isEmpty())
   }
 
   @Test

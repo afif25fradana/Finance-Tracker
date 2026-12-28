@@ -28,7 +28,8 @@ data class CategoryRow(
 data class CategoriesUiState(
   val expense: List<CategoryRow> = emptyList(),
   val income: List<CategoryRow> = emptyList(),
-  val errorMessage: String? = null
+  val errorMessage: String? = null,
+  val isLoaded: Boolean = false
 )
 
 class CategoriesViewModel(
@@ -59,7 +60,8 @@ class CategoriesViewModel(
       CategoriesUiState(
         expense = rows.filter { it.category.type == TransactionType.EXPENSE },
         income = rows.filter { it.category.type == TransactionType.INCOME },
-        errorMessage = error
+        errorMessage = error,
+        isLoaded = true
       )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CategoriesUiState())
 
@@ -67,11 +69,11 @@ class CategoriesViewModel(
     name: String,
     type: TransactionType,
     color: Long,
-    icon: String = "category"
+    icon: String = "payments"
   ) {
     val cleanName = name.trim().take(MAX_CATEGORY_NAME_LENGTH)
     if (cleanName.isEmpty()) return
-    val cleanIcon = icon.trim().ifEmpty { "category" }
+    val cleanIcon = icon.trim().ifEmpty { "payments" }
     viewModelScope.launch {
       try {
         categoryDao.insert(
@@ -94,7 +96,7 @@ class CategoriesViewModel(
   fun update(category: Category) {
     val clean = category.copy(
       name = category.name.trim().take(MAX_CATEGORY_NAME_LENGTH),
-      icon = category.icon.trim().ifEmpty { "category" }
+      icon = category.icon.trim().ifEmpty { "payments" }
     )
     if (clean.name.isEmpty()) return
     viewModelScope.launch {

@@ -57,7 +57,7 @@ object BackupCodec {
       return e.toBackupInvalid()
     }
     if (root !is JsonObject) {
-      return BackupResult.Invalid("file", "Backup root must be a JSON object.")
+      return BackupResult.Invalid("file", "Isi file cadangan harus berupa objek JSON.")
     }
     checkIntegerTypes(root)?.let { return it }
     return try {
@@ -74,7 +74,7 @@ private fun checkIntegerTypes(root: JsonObject): BackupResult.Invalid? {
     if (allowNull && element is JsonNull) return null
     val isInteger = element is JsonPrimitive && element !is JsonNull &&
       !element.isString && element.content.toLongOrNull() != null
-    return if (isInteger) null else BackupResult.Invalid(path, "Expected an integer, got: $element")
+    return if (isInteger) null else BackupResult.Invalid(path, "Harus berupa bilangan bulat; ditemukan $element.")
   }
 
   fun checkAll(arrayName: String, fields: List<String>, allowNull: Boolean = false): BackupResult.Invalid? {
@@ -99,10 +99,10 @@ private fun checkIntegerTypes(root: JsonObject): BackupResult.Invalid? {
 @OptIn(ExperimentalSerializationApi::class)
 private fun SerializationException.toBackupInvalid(): BackupResult.Invalid {
   (this as? MissingFieldException)?.missingFields?.firstOrNull()?.let {
-    return BackupResult.Invalid(it, "Required field \"$it\" is missing.")
+    return BackupResult.Invalid(it, "Data wajib \"$it\" tidak ditemukan.")
   }
   val path = PATH_PATTERN.find(message.orEmpty())?.groupValues?.get(1)
   val reason = message?.trim().takeUnless { it.isNullOrBlank() }
-    ?: "The file is not a valid Finance Tracker backup."
+    ?: "File bukan cadangan Finance Track yang valid."
   return BackupResult.Invalid(path ?: "file", reason)
 }

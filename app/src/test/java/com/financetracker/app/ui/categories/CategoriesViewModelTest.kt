@@ -221,12 +221,17 @@ class CategoriesViewModelTest {
   }
 
   @Test
-  fun add_persistsChosenIconAndDefaultsToCategoryIcon() = runTest(testDispatcher) {
+  fun add_persistsChosenIconAndDefaultsToPaymentsIcon() = runTest(testDispatcher) {
     val inserted = mutableListOf<Category>()
+    val updated = mutableListOf<Category>()
     val dao = object : TestCategoryDao() {
       override suspend fun insert(category: Category): Long {
         inserted.add(category)
         return inserted.size.toLong()
+      }
+
+      override suspend fun update(category: Category) {
+        updated.add(category)
       }
     }
     val viewModel = CategoriesViewModel(categoryDao = dao)
@@ -246,12 +251,37 @@ class CategoriesViewModelTest {
       type = TransactionType.EXPENSE,
       color = 0xFF276A54
     )
+    viewModel.add(
+      name = "Kosong",
+      type = TransactionType.EXPENSE,
+      color = 0xFF276A54,
+      icon = "   "
+    )
+    viewModel.update(
+      Category(id = 1L, name = "Ubah", type = TransactionType.EXPENSE, color = 0xFF276A54, icon = "")
+    )
     advanceUntilIdle()
 
-    assertEquals(2, inserted.size)
+    assertEquals(3, inserted.size)
     assertEquals("restaurant", inserted[0].icon)
-    assertEquals("category", inserted[1].icon)
+    assertEquals("payments", inserted[1].icon)
+    assertEquals("payments", inserted[2].icon)
+    assertEquals("payments", updated.single().icon)
 
+    collectJob.cancel()
+  }
+
+  @Test
+  fun uiState_startsNotLoadedAndBecomesLoadedAfterFirstEmission() = runTest(testDispatcher) {
+    val viewModel = CategoriesViewModel(categoryDao = TestCategoryDao())
+    org.junit.Assert.assertFalse(viewModel.uiState.value.isLoaded)
+
+    val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      viewModel.uiState.collect {}
+    }
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isLoaded)
     collectJob.cancel()
   }
 }

@@ -10,6 +10,13 @@ import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.RecurringItem
 import com.financetracker.app.data.entity.Transaction
 
+data class BackupSnapshot(
+  val categories: List<Category>,
+  val transactions: List<Transaction>,
+  val recurringItems: List<RecurringItem>,
+  val debtItems: List<DebtItem>
+)
+
 @Dao
 abstract class BackupDao {
   @Query("SELECT * FROM categories ORDER BY id ASC")
@@ -23,6 +30,14 @@ abstract class BackupDao {
 
   @Query("SELECT * FROM debt_items ORDER BY id ASC")
   abstract suspend fun getAllDebtItemsOnce(): List<DebtItem>
+
+  @RoomTransaction
+  open suspend fun readAllSnapshot(): BackupSnapshot = BackupSnapshot(
+    categories = getAllCategoriesOnce(),
+    transactions = getAllTransactionsOnce(),
+    recurringItems = getAllRecurringOnce(),
+    debtItems = getAllDebtItemsOnce()
+  )
 
   @Query("DELETE FROM transactions")
   abstract suspend fun clearTransactions()

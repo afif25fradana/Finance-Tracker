@@ -235,20 +235,29 @@ class MainActivity : ComponentActivity() {
                   duration = SnackbarDuration.Short
                 )
                 if (snackResult == SnackbarResult.ActionPerformed) {
-                  try {
+                  val undoSucceeded = try {
                     withContext(Dispatchers.IO) {
                       val database = AppDatabase.getInstance(applicationContext)
                       when (result) {
-                        is SaveResult.TransactionSaved ->
+                        is SaveResult.TransactionSaved -> {
                           database.transactionDao().deleteById(result.id)
+                          true
+                        }
                         is SaveResult.DebtSaved ->
-                          database.debtDao().deleteUnpaidById(result.id)
+                          database.debtDao().deleteUnpaidById(result.id) > 0
                       }
                     }
                   } catch (e: CancellationException) {
                     throw e
                   } catch (e: Exception) {
                     runCatching { Log.w("MainActivity", "Failed to undo saved entry", e) }
+                    false
+                  }
+                  if (!undoSucceeded) {
+                    snackbarHostState.showSnackbar(
+                      message = "Gagal membatalkan penyimpanan",
+                      duration = SnackbarDuration.Short
+                    )
                   }
                 }
               }

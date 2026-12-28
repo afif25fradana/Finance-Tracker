@@ -23,6 +23,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -351,5 +352,40 @@ class ExportViewModelTest {
     viewModel.refreshCount()
     advanceUntilIdle()
     assertEquals(0, viewModel.uiState.value.matchedCount)
+  }
+
+  @Test
+  fun refreshCount_whenDaoThrows_surfacesErrorAndClearsOnRetry() = runTest(testDispatcher) {
+    var shouldThrow = true
+    val rows = listOf(
+      TransactionExport(20000L, 50_000L, TransactionType.EXPENSE, "Belanja Harian", "Sayur")
+    )
+    val flakyDao = object : TransactionDao {
+      override fun getAll(): Flow<List<Transaction>> = MutableStateFlow(emptyList())
+      override suspend fun getByIdOnce(id: Long): Transaction? = null
+      override suspend fun getBetweenOnce(fromEpochDay: Long, toEpochDay: Long): List<TransactionExport> {
+        if (shouldThrow) throw RuntimeException("DB read failed")
+        return rows
+      }
+      override suspend fun insert(transaction: Transaction): Long = 1L
+      override suspend fun update(transaction: Transaction) {}
+      override suspend fun deleteById(id: Long) {}
+    }
+    val viewModel = ExportViewModel(dummyContext, flakyDao, ioDispatcher = testDispatcher)
+    viewModel.onRangeChange(20000L, 20010L)
+
+    viewModel.refreshCount()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isError)
+    assertEquals("Gagal menghitung transaksi untuk rentang tanggal ini.", viewModel.uiState.value.message)
+
+    shouldThrow = false
+    viewModel.refreshCount()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isError)
+    assertNull(viewModel.uiState.value.message)
+    assertEquals(1, viewModel.uiState.value.matchedCount)
   }
 }

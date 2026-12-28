@@ -27,7 +27,8 @@ data class RecurringUiState(
   val rows: List<RecurringRow> = emptyList(),
   val categories: List<Category> = emptyList(),
   val errorMessage: String? = null,
-  val warningMessage: String? = null
+  val warningMessage: String? = null,
+  val isLoaded: Boolean = false
 )
 
 class RecurringViewModel(
@@ -58,7 +59,8 @@ class RecurringViewModel(
         rows = items.map { item -> RecurringRow(item, categoriesById[item.categoryId]) },
         categories = categories,
         errorMessage = errorMessage,
-        warningMessage = warningMessage
+        warningMessage = warningMessage,
+        isLoaded = true
       )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RecurringUiState())
 

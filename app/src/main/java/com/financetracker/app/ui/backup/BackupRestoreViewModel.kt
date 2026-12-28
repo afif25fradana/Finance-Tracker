@@ -81,6 +81,7 @@ class BackupRestoreViewModel(
     const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
     private const val KEY_MESSAGE = "backup_message"
     private const val KEY_IS_ERROR = "backup_is_error"
+    private const val COUNTS_ERROR_MSG = "Gagal memuat jumlah data."
   }
 
   private val _uiState = MutableStateFlow(
@@ -98,18 +99,28 @@ class BackupRestoreViewModel(
     viewModelScope.launch {
       try {
         val counts = withContext(ioDispatcher) {
+          val snapshot = backupDao.readAllSnapshot()
           BackupTableCounts(
-            categories = backupDao.getAllCategoriesOnce().size,
-            transactions = backupDao.getAllTransactionsOnce().size,
-            recurringItems = backupDao.getAllRecurringOnce().size,
-            debtItems = backupDao.getAllDebtItemsOnce().size
+            categories = snapshot.categories.size,
+            transactions = snapshot.transactions.size,
+            recurringItems = snapshot.recurringItems.size,
+            debtItems = snapshot.debtItems.size
           )
         }
-        _uiState.update { it.copy(tableCounts = counts) }
+        _uiState.update {
+          if (it.message == COUNTS_ERROR_MSG) {
+            it.copy(tableCounts = counts, message = null, isError = false)
+          } else {
+            it.copy(tableCounts = counts)
+          }
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         runCatching { Log.w("BackupRestoreViewModel", "Failed to load table counts", e) }
+        _uiState.update {
+          it.copy(message = COUNTS_ERROR_MSG, isError = true)
+        }
       }
     }
   }
@@ -121,33 +132,32 @@ class BackupRestoreViewModel(
     viewModelScope.launch {
       _uiState.update { it.copy(isWorking = true, message = null) }
       try {
-        val categories = withContext(ioDispatcher) { backupDao.getAllCategoriesOnce() }
-        val transactions = withContext(ioDispatcher) { backupDao.getAllTransactionsOnce() }
-        val recurring = withContext(ioDispatcher) { backupDao.getAllRecurringOnce() }
-        val debts = withContext(ioDispatcher) { backupDao.getAllDebtItemsOnce() }
-        val json = BackupCodec.encode(
-          appVersion = appVersion(),
-          currency = BACKUP_CURRENCY,
-          createdAt = Instant.now().toString(),
-          categories = categories.map { it.toBackup() },
-          transactions = transactions.map { it.toBackup() },
-          recurringItems = recurring.map { it.toBackup() },
-          debtItems = debts.map { it.toBackup() }
-        )
-        withContext(ioDispatcher) {
+        val snapshot = withContext(ioDispatcher) {
+          val version = appVersion()
+          val data = backupDao.readAllSnapshot()
+          val json = BackupCodec.encode(
+            appVersion = version,
+            currency = BACKUP_CURRENCY,
+            createdAt = Instant.now().toString(),
+            categories = data.categories.map { it.toBackup() },
+            transactions = data.transactions.map { it.toBackup() },
+            recurringItems = data.recurringItems.map { it.toBackup() },
+            debtItems = data.debtItems.map { it.toBackup() }
+          )
           openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
             ?: throw UserFacingBackupException("Tidak dapat membuka file tujuan untuk menulis.")
+          data
         }
-        val msg = "Cadangan dibuat: ${transactions.size} transaksi."
+        val msg = "Cadangan dibuat: ${snapshot.transactions.size} transaksi."
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, false)
         _uiState.update {
           it.copy(
             tableCounts = BackupTableCounts(
-              categories = categories.size,
-              transactions = transactions.size,
-              recurringItems = recurring.size,
-              debtItems = debts.size
+              categories = snapshot.categories.size,
+              transactions = snapshot.transactions.size,
+              recurringItems = snapshot.recurringItems.size,
+              debtItems = snapshot.debtItems.size
             ),
             message = msg,
             isError = false

@@ -144,8 +144,8 @@ fun CashflowChart(
   LaunchedEffect(data, modelProducer) {
     modelProducer.runTransaction {
       columnModel {
-        series(x = List(data.size) { it }, y = data.map { it.income.toFloat() }, key = "income")
-        series(x = List(data.size) { it }, y = data.map { it.expense.toFloat() }, key = "expense")
+        series(x = List(data.size) { it }, y = data.map { it.income }, key = "income")
+        series(x = List(data.size) { it }, y = data.map { it.expense }, key = "expense")
       }
       extras { it[monthLabelsKey] = months }
     }
@@ -173,12 +173,10 @@ fun CashflowChart(
   val columnProvider = remember(incomeColumn, expenseColumn, financeColors.income, financeColors.expense) {
     ColumnCartesianLayer.ColumnProvider.series(incomeColumn, expenseColumn)
   }
-  val mergeMode = remember {
-    { _: ExtraStore -> ColumnCartesianLayer.MergeMode.Grouped(columnSpacing = 4.dp) }
-  }
   val layer = rememberColumnCartesianLayer(
     columnProvider = columnProvider,
-    mergeMode = mergeMode
+    stackKeyProvider = ColumnCartesianLayer.StackKeyProvider.Grouped,
+    stackSpacing = 4.dp
   )
   val marker = rememberWarmPocketMarker()
   val startAxis = VerticalAxis.rememberStart(
@@ -243,7 +241,7 @@ fun TrendLineChart(
   LaunchedEffect(data, modelProducer) {
     modelProducer.runTransaction {
       lineModel {
-        series(x = List(data.size) { it }, y = data.map { it.expense.toFloat() }, key = "expense")
+        series(x = List(data.size) { it }, y = data.map { it.expense }, key = "expense")
       }
       extras { it[monthLabelsKey] = months }
     }

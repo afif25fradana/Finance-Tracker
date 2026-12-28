@@ -158,7 +158,7 @@ class DebtDaoTest {
     assertEquals(TransactionType.EXPENSE, tx?.type)
     assertEquals(defaultCategoryId, tx?.categoryId)
     assertEquals(20740L, tx?.date)
-    assertEquals("[Settlement] SPaylater: Earphones", tx?.note)
+    assertEquals("[Pelunasan] SPaylater: Earphones", tx?.note)
   }
 
   @Test
@@ -185,7 +185,7 @@ class DebtDaoTest {
     assertNotNull(tx)
     assertEquals(50000L, tx?.amount)
     assertEquals(TransactionType.INCOME, tx?.type)
-    assertEquals("[Settlement] Budi: Lunch front", tx?.note)
+    assertEquals("[Pelunasan] Budi: Lunch front", tx?.note)
   }
 
   @Test
@@ -270,7 +270,7 @@ class DebtDaoTest {
 
     val txId = debtDao.settleDebt(debtId, settlementDate = 20740)
     val tx = transactionDao.getAll().first().first { it.id == txId }
-    val expected = "[Settlement] $provider: $note".take(MAX_NOTE_LENGTH)
+    val expected = "[Pelunasan] $provider: $note".take(MAX_NOTE_LENGTH)
 
     assertEquals(MAX_NOTE_LENGTH, tx.note.length)
     assertEquals(expected, tx.note)

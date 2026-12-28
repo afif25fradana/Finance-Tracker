@@ -74,7 +74,8 @@ data class DashboardUiState(
   val categories: List<CategorySlice> = emptyList(),
   val recent: List<TransactionRow> = emptyList(),
   val unpaidDebts: List<DebtRow> = emptyList(),
-  val errorMessage: String? = null
+  val errorMessage: String? = null,
+  val isLoaded: Boolean = false
 )
 
 class DashboardViewModel(
@@ -175,7 +176,7 @@ class DashboardViewModel(
           dateEpochDay = tx.date,
           amount = tx.amount,
           type = tx.type,
-          categoryName = cat?.name ?: "Lainnya",
+          categoryName = cat?.name ?: "Kategori tidak diketahui",
           categoryColor = cat?.color ?: 0xFF8A8A8A,
           categoryIcon = cat?.icon ?: ""
         )
@@ -201,7 +202,7 @@ class DashboardViewModel(
           type = debt.type,
           status = debt.status,
           categoryId = debt.categoryId,
-          categoryName = cat?.name ?: "Tidak diketahui",
+          categoryName = cat?.name ?: "Kategori tidak diketahui",
           categoryColor = cat?.color ?: 0xFF8A8A8A,
           categoryIcon = cat?.icon ?: "",
           provider = debt.provider,
@@ -225,7 +226,8 @@ class DashboardViewModel(
         categories = categorySlices,
         recent = recent,
         unpaidDebts = debtRows,
-        errorMessage = errorMessage
+        errorMessage = errorMessage,
+        isLoaded = true
       )
     }.flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())

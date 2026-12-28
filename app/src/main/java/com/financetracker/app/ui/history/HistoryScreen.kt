@@ -215,6 +215,8 @@ fun HistoryScreen(
     Spacer(modifier = Modifier.height(12.dp))
 
     when {
+      !state.isLoaded -> Unit
+
       state.totalCount == 0 -> {
         EmptyState(
           message = "Belum ada transaksi",

@@ -7,7 +7,7 @@ plugins {
 
 android {
   namespace = "com.financetracker.app"
-  compileSdk = 36
+  compileSdk = 37
 
   defaultConfig {
     applicationId = "com.financetracker.app"
@@ -74,5 +74,9 @@ dependencies {
 
 kotlin {
   jvmToolchain(21)
+}
+
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
 }
 

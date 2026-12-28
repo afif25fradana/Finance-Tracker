@@ -298,7 +298,7 @@ private fun RecurringScreen(
         )
       }
 
-      if (state.rows.isEmpty()) {
+      if (state.isLoaded && state.rows.isEmpty()) {
         item(key = "empty") {
           EmptyState(
             message = "Belum ada pengingat rutin",
@@ -434,7 +434,7 @@ private fun RecurringRowItem(
       Spacer(modifier = Modifier.width(12.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = category?.name ?: "Kategori tidak dikenal",
+          text = category?.name ?: "Kategori tidak diketahui",
           style = MaterialTheme.typography.titleSmall,
           color = colorScheme.onBackground,
           maxLines = 1,

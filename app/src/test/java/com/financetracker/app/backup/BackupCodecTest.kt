@@ -261,4 +261,17 @@ class BackupCodecTest {
       assertEquals("debtItems[0].settlementTxId", r.field)
     }
   }
+
+  @Test
+  fun decode_errorMessagesAreIndonesian() {
+    val rootArray = invalid(BackupCodec.decode("[]"))
+    assertTrue(rootArray.reason.contains("JSON", ignoreCase = true))
+    assertTrue(rootArray.reason.contains("objek", ignoreCase = true))
+
+    val missing = invalid(BackupCodec.decode(validJson().replace("\"currency\": \"IDR\",", "")))
+    assertEquals("Data wajib \"currency\" tidak ditemukan.", missing.reason)
+
+    val badInt = invalid(BackupCodec.decode(validJson().replace("\"amount\": 50000", "\"amount\": \"50000\"")))
+    assertEquals("Harus berupa bilangan bulat; ditemukan \"50000\".", badInt.reason)
+  }
 }

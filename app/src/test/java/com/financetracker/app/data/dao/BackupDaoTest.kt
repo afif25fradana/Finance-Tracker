@@ -147,4 +147,23 @@ class BackupDaoTest {
     assertTrue(backupDao.getAllRecurringOnce().isEmpty())
     assertTrue(backupDao.getAllDebtItemsOnce().isEmpty())
   }
+
+  @Test
+  fun readAllSnapshot_returnsAllFourTablesOrderedByIdAsc() = runTest {
+    val cat = Category(id = 1, name = "Food", type = TransactionType.EXPENSE, color = 1, icon = "f")
+    val tx = Transaction(id = 2, amount = 50, type = TransactionType.EXPENSE, categoryId = 1, date = 1, note = "t")
+    val rec = RecurringItem(id = 3, categoryId = 1, amount = 20, frequency = RecurringFrequency.MONTHLY, nextDueDate = 5)
+    val debt = DebtItem(id = 4, amount = 30, type = DebtType.BORROWED, status = DebtStatus.UNPAID, categoryId = 1, provider = "Spaylater", note = "d", dueDate = 10)
+
+    backupDao.insertCategories(listOf(cat))
+    backupDao.insertTransactions(listOf(tx))
+    backupDao.insertRecurring(listOf(rec))
+    backupDao.insertDebtItems(listOf(debt))
+
+    val snapshot = backupDao.readAllSnapshot()
+    assertEquals(listOf(cat), snapshot.categories)
+    assertEquals(listOf(tx), snapshot.transactions)
+    assertEquals(listOf(rec), snapshot.recurringItems)
+    assertEquals(listOf(debt), snapshot.debtItems)
+  }
 }

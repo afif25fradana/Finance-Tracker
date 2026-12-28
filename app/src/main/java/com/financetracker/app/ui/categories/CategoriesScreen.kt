@@ -170,7 +170,7 @@ private fun CategoriesScreen(
       }
     }
 
-    if (state.expense.isEmpty() && state.income.isEmpty()) {
+    if (state.isLoaded && state.expense.isEmpty() && state.income.isEmpty()) {
       item(key = "empty") {
         EmptyState(
           message = "Belum ada kategori",
