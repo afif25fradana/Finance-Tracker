@@ -2,6 +2,12 @@ package com.financetracker.app.data.dao
 
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
+import com.financetracker.app.backup.BACKUP_CURRENCY
+import com.financetracker.app.backup.BackupCodec
+import com.financetracker.app.backup.BackupRestorer
+import com.financetracker.app.backup.BackupResult
+import com.financetracker.app.backup.BackupValidator
+import com.financetracker.app.backup.toBackup
 import com.financetracker.app.data.AppDatabase
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.DebtItem
@@ -165,5 +171,76 @@ class BackupDaoTest {
     assertEquals(listOf(tx), snapshot.transactions)
     assertEquals(listOf(rec), snapshot.recurringItems)
     assertEquals(listOf(debt), snapshot.debtItems)
+  }
+
+  @Test
+  fun roundTrip_codecValidatorRestorerAndDao_restoresAllFourTables() = runTest {
+    val expenseCat = Category(id = 1L, name = "Makan", type = TransactionType.EXPENSE, color = 0xFF112233, icon = "restaurant", isDefault = true)
+    val incomeCat = Category(id = 2L, name = "Gaji", type = TransactionType.INCOME, color = 0xFF445566, icon = "payments", isDefault = true)
+    val tx1 = Transaction(id = 10L, amount = 45_000L, type = TransactionType.EXPENSE, categoryId = 1L, date = 20010L, note = "Sarapan")
+    val tx2 = Transaction(id = 11L, amount = 5_000_000L, type = TransactionType.INCOME, categoryId = 2L, date = 20011L, note = "Bulanan")
+    val rec1 = RecurringItem(id = 100L, categoryId = 1L, amount = 300_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20040L)
+    val debt1 = DebtItem(
+      id = 200L,
+      amount = 150_000L,
+      type = DebtType.BORROWED,
+      status = DebtStatus.UNPAID,
+      categoryId = 1L,
+      provider = "SPaylater",
+      note = "Cicilan",
+      dueDate = 20050L
+    )
+    val debt2 = DebtItem(
+      id = 201L,
+      amount = 250_000L,
+      type = DebtType.LENT,
+      status = DebtStatus.SETTLED,
+      categoryId = 2L,
+      provider = "Budi",
+      note = "Lunas",
+      dueDate = 20015L,
+      settledDate = 20020L,
+      settlementTxId = 11L
+    )
+
+    backupDao.insertCategories(listOf(expenseCat, incomeCat))
+    backupDao.insertTransactions(listOf(tx1, tx2))
+    backupDao.insertRecurring(listOf(rec1))
+    backupDao.insertDebtItems(listOf(debt1, debt2))
+
+    val initialSnapshot = backupDao.readAllSnapshot()
+    val encoded = BackupCodec.encode(
+      appVersion = "1.1.0",
+      currency = BACKUP_CURRENCY,
+      createdAt = "2026-09-23T00:00:00Z",
+      categories = initialSnapshot.categories.map { it.toBackup() },
+      transactions = initialSnapshot.transactions.map { it.toBackup() },
+      recurringItems = initialSnapshot.recurringItems.map { it.toBackup() },
+      debtItems = initialSnapshot.debtItems.map { it.toBackup() }
+    )
+
+    // Wipe DB before restoring to prove restore rebuilds all 4 tables from encoded JSON.
+    backupDao.replaceAll(emptyList(), emptyList(), emptyList(), emptyList())
+    assertTrue(backupDao.readAllSnapshot().categories.isEmpty())
+
+    val decoded = BackupCodec.decode(encoded)
+    assertTrue("Expected decode to succeed, got $decoded", decoded is BackupResult.Valid)
+    val validated = BackupValidator.validate((decoded as BackupResult.Valid).file)
+    assertTrue("Expected validate to succeed, got $validated", validated is BackupResult.Valid)
+
+    val rescheduledIds = mutableListOf<Long>()
+    val restorer = BackupRestorer(
+      backupDao = backupDao,
+      rescheduleReminders = { items -> rescheduledIds.addAll(items.map { it.id }) }
+    )
+    val restored = restorer.restore((validated as BackupResult.Valid).file)
+    assertTrue("Expected restore to succeed, got $restored", restored is BackupResult.Valid)
+
+    val restoredSnapshot = backupDao.readAllSnapshot()
+    assertEquals(initialSnapshot.categories, restoredSnapshot.categories)
+    assertEquals(initialSnapshot.transactions, restoredSnapshot.transactions)
+    assertEquals(initialSnapshot.recurringItems, restoredSnapshot.recurringItems)
+    assertEquals(initialSnapshot.debtItems, restoredSnapshot.debtItems)
+    assertEquals(listOf(100L), rescheduledIds)
   }
 }

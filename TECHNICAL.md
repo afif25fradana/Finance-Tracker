@@ -209,7 +209,8 @@ Backups are exported as UTF-8 encoded JSON with schema version `2`:
   "currency": "IDR",
   "createdAt": "2026-10-01T10:00:00Z",
   "categories": [
-    { "id": 1, "name": "Makan & Minum", "type": "EXPENSE", "color": 4294198070, "icon": "restaurant", "isDefault": true }
+    { "id": 1, "name": "Makan & Minum", "type": "EXPENSE", "color": 4294198070, "icon": "restaurant", "isDefault": true },
+    { "id": 2, "name": "Gaji & Pendapatan", "type": "INCOME", "color": 4279981379, "icon": "payments", "isDefault": true }
   ],
   "transactions": [
     { "id": 1, "amount": 25000, "type": "EXPENSE", "categoryId": 1, "date": 20728, "note": "Makan siang" }
@@ -219,7 +220,7 @@ Backups are exported as UTF-8 encoded JSON with schema version `2`:
   ],
   "debtItems": [
     { "id": 1, "amount": 120000, "type": "BORROWED", "status": "UNPAID", "categoryId": 1, "provider": "SPaylater", "note": "Dinner bill", "dueDate": 20760, "settledDate": null, "settlementTxId": null },
-    { "id": 2, "amount": 50000, "type": "LENT", "status": "UNPAID", "categoryId": 1, "provider": "Budi", "note": "Lunch talangan", "dueDate": 20759, "settledDate": null, "settlementTxId": null }
+    { "id": 2, "amount": 50000, "type": "LENT", "status": "UNPAID", "categoryId": 2, "provider": "Budi", "note": "Lunch talangan", "dueDate": 20759, "settledDate": null, "settlementTxId": null }
   ]
 }
 ```

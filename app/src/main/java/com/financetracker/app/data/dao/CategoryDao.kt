@@ -52,6 +52,7 @@ abstract class CategoryDao {
   // Reassign children before deleting so the FK RESTRICT constraint never fires.
   @Transaction
   open suspend fun reassignAndDelete(oldId: Long, newId: Long) {
+    require(oldId != newId) { "Cannot reassign category $oldId to itself" }
     reassignTransactions(oldId, newId)
     reassignRecurring(oldId, newId)
     reassignDebt(oldId, newId)

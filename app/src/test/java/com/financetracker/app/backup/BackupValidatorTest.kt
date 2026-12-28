@@ -494,4 +494,19 @@ class BackupValidatorTest {
     val dupId = invalid(BackupValidator.validate(file(categories = listOf(category(1), category(1)))))
     assertEquals("ID duplikat: 1.", dupId.reason)
   }
+
+  @Test
+  fun validate_recurringIdExceedsIntMax_isInvalid() {
+    val validAtMax = BackupValidator.validate(
+      file(recurringItems = listOf(recurring(id = Int.MAX_VALUE.toLong())))
+    )
+    assertTrue("Expected Int.MAX_VALUE recurring ID to be valid", validAtMax is BackupResult.Valid)
+
+    val tooLarge = invalid(
+      BackupValidator.validate(
+        file(recurringItems = listOf(recurring(id = Int.MAX_VALUE.toLong() + 1L)))
+      )
+    )
+    assertEquals("recurringItems", tooLarge.field)
+  }
 }

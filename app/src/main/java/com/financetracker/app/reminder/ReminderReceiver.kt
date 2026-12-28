@@ -51,7 +51,7 @@ class ReminderReceiver @JvmOverloads constructor(
             Log.e("ReminderReceiver", "Timed out processing reminder $itemId", e)
           } catch (e: CancellationException) {
             throw e
-          } catch (e: Throwable) {
+          } catch (e: Exception) {
             Log.e("ReminderReceiver", "Error processing reminder $itemId", e)
           } finally {
             pendingResult?.finish()
@@ -68,14 +68,15 @@ class ReminderReceiver @JvmOverloads constructor(
               val items = dbProvider(context.applicationContext)
                 .recurringItemDao()
                 .getAllOnce()
-              runCatching { ReminderScheduler.rescheduleAll(context.applicationContext, items) }
-                .onFailure { e -> Log.w("ReminderReceiver", "Failed to reschedule reminders", e) }
+              if (!ReminderScheduler.rescheduleAll(context.applicationContext, items)) {
+                runCatching { Log.w("ReminderReceiver", "Failed to reschedule one or more reminders") }
+              }
             }
           } catch (e: TimeoutCancellationException) {
             Log.e("ReminderReceiver", "Timed out processing reschedule intent", e)
           } catch (e: CancellationException) {
             throw e
-          } catch (e: Throwable) {
+          } catch (e: Exception) {
             Log.e("ReminderReceiver", "Error processing reschedule intent", e)
           } finally {
             pendingResult?.finish()
@@ -117,6 +118,10 @@ class ReminderReceiver @JvmOverloads constructor(
         NotificationManagerCompat.from(context).notify(itemId.toInt(), notification)
       } catch (e: SecurityException) {
         Log.w("ReminderReceiver", "Notification permission missing when posting reminder $itemId", e)
+      }
+    } else {
+      runCatching {
+        Log.w("ReminderReceiver", "Notification permission not granted; skipping reminder $itemId")
       }
     }
 

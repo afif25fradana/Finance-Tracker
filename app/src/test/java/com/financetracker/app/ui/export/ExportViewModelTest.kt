@@ -388,4 +388,35 @@ class ExportViewModelTest {
     assertNull(viewModel.uiState.value.message)
     assertEquals(1, viewModel.uiState.value.matchedCount)
   }
+
+  @Test
+  fun export_whenOpenOutputStreamThrowsSecurityException_surfacesFileWriteError() = runTest(testDispatcher) {
+    val txDao = FakeTransactionDao(listOf(TransactionExport(20000L, 1000L, TransactionType.EXPENSE, "A", "B")))
+    val viewModel = ExportViewModel(
+      context = dummyContext,
+      transactionDao = txDao,
+      openOutputStream = { throw SecurityException("URI permission revoked") },
+      ioDispatcher = testDispatcher
+    )
+
+    viewModel.export(dummyUri)
+    advanceUntilIdle()
+    val state = viewModel.uiState.value
+
+    assertTrue(state.isError)
+    assertEquals("Ekspor gagal. Tidak dapat menulis ke file tujuan.", state.message)
+  }
+
+  @Test
+  fun suggestedFileName_usesFinanceTrackerPrefix() {
+    val viewModel = ExportViewModel(dummyContext, FakeTransactionDao(), ioDispatcher = testDispatcher)
+    viewModel.onRangeChange(20000L, 20005L)
+    viewModel.onFormatChange(ExportFormat.CSV)
+
+    assertTrue(
+      "Expected FinanceTracker_ prefix, got: ${viewModel.uiState.value.suggestedFileName}",
+      viewModel.uiState.value.suggestedFileName.startsWith("FinanceTracker_")
+    )
+    assertTrue(viewModel.uiState.value.suggestedFileName.endsWith(".csv"))
+  }
 }

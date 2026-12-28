@@ -36,6 +36,7 @@ class CategoriesViewModelTest {
     val debtCountFlow = MutableStateFlow<List<CategoryRefCount>>(emptyList())
 
     var deletedCategories = mutableListOf<Category>()
+    var reassignedCalls = mutableListOf<Pair<Long, Long>>()
     var throwOnDelete: Throwable? = null
 
     override fun getAll(): Flow<List<Category>> = categoriesFlow
@@ -53,6 +54,10 @@ class CategoriesViewModelTest {
     override suspend fun reassignRecurring(oldId: Long, newId: Long) {}
     override suspend fun reassignDebt(oldId: Long, newId: Long) {}
     override suspend fun deleteById(id: Long) {}
+    override suspend fun reassignAndDelete(oldId: Long, newId: Long) {
+      reassignedCalls.add(oldId to newId)
+      super.reassignAndDelete(oldId, newId)
+    }
   }
 
   @Before
@@ -282,6 +287,77 @@ class CategoriesViewModelTest {
     advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.isLoaded)
+    collectJob.cancel()
+  }
+
+  @Test
+  fun delete_withSameTypeReassignTarget_callsReassignAndDelete() = runTest(testDispatcher) {
+    val source = Category(id = 10L, name = "Jajan", type = TransactionType.EXPENSE, color = 1L, icon = "cart")
+    val target = Category(id = 11L, name = "Makan", type = TransactionType.EXPENSE, color = 2L, icon = "food")
+    val dao = TestCategoryDao().apply {
+      categoriesFlow.value = listOf(source, target)
+    }
+
+    val viewModel = CategoriesViewModel(categoryDao = dao)
+    val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      viewModel.uiState.collect {}
+    }
+    advanceUntilIdle()
+
+    viewModel.delete(source, reassignTo = target.id)
+    advanceUntilIdle()
+
+    assertEquals(listOf(10L to 11L), dao.reassignedCalls)
+    assertNull(viewModel.uiState.value.errorMessage)
+    collectJob.cancel()
+  }
+
+  @Test
+  fun delete_withCrossTypeReassignTarget_rejectsWithoutCallingDao() = runTest(testDispatcher) {
+    val expenseCat = Category(id = 10L, name = "Jajan", type = TransactionType.EXPENSE, color = 1L, icon = "cart")
+    val incomeCat = Category(id = 20L, name = "Gaji", type = TransactionType.INCOME, color = 2L, icon = "cash")
+    val dao = TestCategoryDao().apply {
+      categoriesFlow.value = listOf(expenseCat, incomeCat)
+    }
+
+    val viewModel = CategoriesViewModel(categoryDao = dao)
+    val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      viewModel.uiState.collect {}
+    }
+    advanceUntilIdle()
+
+    viewModel.delete(expenseCat, reassignTo = incomeCat.id)
+    advanceUntilIdle()
+
+    assertTrue("DAO reassignAndDelete must not be called for cross-type target", dao.reassignedCalls.isEmpty())
+    assertTrue(dao.deletedCategories.isEmpty())
+    val error = viewModel.uiState.value.errorMessage
+    assertNotNull("Expected error message for cross-type reassignment", error)
+    assertTrue("Error message should be Indonesian", error!!.contains("Kategori", ignoreCase = true))
+    collectJob.cancel()
+  }
+
+  @Test
+  fun delete_withSelfReassignTarget_rejectsWithoutCallingDao() = runTest(testDispatcher) {
+    val expenseCat = Category(id = 10L, name = "Jajan", type = TransactionType.EXPENSE, color = 1L, icon = "cart")
+    val dao = TestCategoryDao().apply {
+      categoriesFlow.value = listOf(expenseCat)
+    }
+
+    val viewModel = CategoriesViewModel(categoryDao = dao)
+    val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      viewModel.uiState.collect {}
+    }
+    advanceUntilIdle()
+
+    viewModel.delete(expenseCat, reassignTo = expenseCat.id)
+    advanceUntilIdle()
+
+    assertTrue("DAO reassignAndDelete must not be called for self-reassignment", dao.reassignedCalls.isEmpty())
+    assertTrue(dao.deletedCategories.isEmpty())
+    val error = viewModel.uiState.value.errorMessage
+    assertNotNull("Expected error message for self-reassignment", error)
+    assertTrue("Error message should be Indonesian", error!!.contains("Kategori", ignoreCase = true))
     collectJob.cancel()
   }
 }

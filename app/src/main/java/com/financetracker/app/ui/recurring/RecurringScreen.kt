@@ -177,13 +177,18 @@ private fun RecurringScreen(
     mutableStateOf<PendingReminderSave?>(null)
   }
   var readyToCommitPending by rememberSaveable { mutableStateOf(false) }
+  var permissionWarning by rememberSaveable { mutableStateOf<String?>(null) }
   val snackbarHostState = remember { SnackbarHostState() }
-  val activeMessage = state.errorMessage ?: state.warningMessage
+  val activeMessage = state.errorMessage ?: state.warningMessage ?: permissionWarning
 
   LaunchedEffect(activeMessage) {
     val msg = activeMessage ?: return@LaunchedEffect
     snackbarHostState.showSnackbar(message = msg, withDismissAction = true)
-    onDismissMessage()
+    if (state.errorMessage != null || state.warningMessage != null) {
+      onDismissMessage()
+    } else {
+      permissionWarning = null
+    }
   }
 
   fun commitSave(save: PendingReminderSave): Boolean {
@@ -196,18 +201,22 @@ private fun RecurringScreen(
     return true
   }
 
-  LaunchedEffect(pendingSave, readyToCommitPending, state.rows) {
+  LaunchedEffect(pendingSave, readyToCommitPending, state.isLoaded, state.rows) {
     val save = pendingSave ?: return@LaunchedEffect
     if (!readyToCommitPending) return@LaunchedEffect
-    if (commitSave(save)) {
-      pendingSave = null
-      readyToCommitPending = false
-    }
+    if (save.editingId != null && !state.isLoaded) return@LaunchedEffect
+    commitSave(save)
+    pendingSave = null
+    readyToCommitPending = false
   }
 
   val permissionLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.RequestPermission()
-  ) { _ ->
+  ) { granted ->
+    if (!granted) {
+      permissionWarning =
+        "Izin notifikasi ditolak. Pengingat tetap disimpan, tetapi notifikasi tidak akan muncul."
+    }
     if (pendingSave != null) {
       readyToCommitPending = true
     }

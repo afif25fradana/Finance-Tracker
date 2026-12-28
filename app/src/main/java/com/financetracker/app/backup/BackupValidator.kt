@@ -101,7 +101,7 @@ object BackupValidator {
       }
     }
 
-    validateIds("recurringItems", file.recurringItems.map { it.id })?.let { return it }
+    validateIds("recurringItems", file.recurringItems.map { it.id }, maxId = Int.MAX_VALUE.toLong())?.let { return it }
     file.recurringItems.forEachIndexed { index, item ->
       if (item.amount <= 0) {
         return BackupResult.Invalid("recurringItems[$index].amount", "Nominal harus lebih dari nol; ditemukan ${item.amount}.")
@@ -218,9 +218,14 @@ object BackupValidator {
     return BackupResult.Valid(file)
   }
 
-  private fun validateIds(arrayName: String, ids: List<Long>): BackupResult.Invalid? {
+  private fun validateIds(
+    arrayName: String,
+    ids: List<Long>,
+    maxId: Long = Long.MAX_VALUE
+  ): BackupResult.Invalid? {
     for (id in ids) {
       if (id <= 0) return BackupResult.Invalid(arrayName, "ID harus lebih dari nol; ditemukan $id.")
+      if (id > maxId) return BackupResult.Invalid(arrayName, "ID melebihi batas maksimum $maxId; ditemukan $id.")
     }
     val seen = HashSet<Long>()
     for (id in ids) {

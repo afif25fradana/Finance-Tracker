@@ -40,7 +40,7 @@ data class ExportUiState(
   val isError: Boolean = false
 ) {
   val suggestedFileName: String
-    get() = "FinanceTrack_${epochDayToIso(fromEpochDay)}_${epochDayToIso(toEpochDay)}.${format.extension}"
+    get() = "FinanceTracker_${epochDayToIso(fromEpochDay)}_${epochDayToIso(toEpochDay)}.${format.extension}"
 }
 
 class ExportViewModel(
@@ -52,7 +52,7 @@ class ExportViewModel(
 ) : ViewModel() {
   private val appContext = context.applicationContext
   private val openOutputStream: (Uri) -> OutputStream? =
-    openOutputStream ?: { uri -> appContext.contentResolver.openOutputStream(uri) }
+    openOutputStream ?: { uri -> appContext.contentResolver.openOutputStream(uri, "wt") }
   private var countJob: Job? = null
 
   companion object {
@@ -178,6 +178,14 @@ class ExportViewModel(
         _uiState.update { it.copy(message = e.message, isError = true) }
       } catch (e: IOException) {
         runCatching { Log.w("ExportViewModel", "Export I/O failed", e) }
+        _uiState.update {
+          it.copy(
+            message = "Ekspor gagal. Tidak dapat menulis ke file tujuan.",
+            isError = true
+          )
+        }
+      } catch (e: SecurityException) {
+        runCatching { Log.w("ExportViewModel", "Export permission denied", e) }
         _uiState.update {
           it.copy(
             message = "Ekspor gagal. Tidak dapat menulis ke file tujuan.",

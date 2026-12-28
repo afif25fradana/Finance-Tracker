@@ -172,4 +172,17 @@ class CategoryDaoTest {
     assertNotNull(updatedDebt)
     assertEquals(newCatId, updatedDebt!!.categoryId)
   }
+
+  @Test
+  fun reassignAndDelete_sameOldAndNewId_throwsIllegalArgumentException() = runTest {
+    val catId = categoryDao.insert(Category(name = "Same", type = TransactionType.EXPENSE, color = 1, icon = "s"))
+
+    assertThrows(IllegalArgumentException::class.java) {
+      kotlinx.coroutines.runBlocking {
+        categoryDao.reassignAndDelete(oldId = catId, newId = catId)
+      }
+    }
+
+    assertNotNull(categoryDao.getByIdOnce(catId))
+  }
 }

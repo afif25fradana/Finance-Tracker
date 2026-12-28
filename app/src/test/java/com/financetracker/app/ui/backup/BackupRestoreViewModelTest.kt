@@ -646,4 +646,17 @@ class BackupRestoreViewModelTest {
     assertFalse(viewModel.uiState.value.isError)
     assertTrue(outStream.size() > 0)
   }
+
+  @Test
+  fun suggestedFileName_usesFinanceTrackerBackupPrefix() {
+    val viewModel = BackupRestoreViewModel(
+      context = dummyContext,
+      backupDao = FakeBackupDao(),
+      ioDispatcher = testDispatcher
+    )
+
+    val name = viewModel.suggestedFileName()
+    assertTrue("Expected FinanceTracker_Backup_ prefix, got: $name", name.startsWith("FinanceTracker_Backup_"))
+    assertTrue(name.endsWith(".json"))
+  }
 }

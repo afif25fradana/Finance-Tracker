@@ -75,7 +75,7 @@ class BackupRestoreViewModel(
   private val openInputStream: (Uri) -> InputStream? =
     openInputStream ?: { uri -> appContext.contentResolver.openInputStream(uri) }
   private val openOutputStream: (Uri) -> OutputStream? =
-    openOutputStream ?: { uri -> appContext.contentResolver.openOutputStream(uri) }
+    openOutputStream ?: { uri -> appContext.contentResolver.openOutputStream(uri, "wt") }
 
   companion object {
     const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
@@ -93,7 +93,7 @@ class BackupRestoreViewModel(
   val uiState: StateFlow<BackupRestoreUiState> = _uiState.asStateFlow()
 
   fun suggestedFileName(): String =
-    "FinanceTrack_Backup_${LocalDateTime.now().format(FILE_NAME_FORMATTER)}.json"
+    "FinanceTracker_Backup_${LocalDateTime.now().format(FILE_NAME_FORMATTER)}.json"
 
   fun refreshCounts() {
     viewModelScope.launch {

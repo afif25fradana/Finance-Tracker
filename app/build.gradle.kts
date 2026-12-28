@@ -19,11 +19,42 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  val keystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+  val keystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+  val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+  val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+  val hasReleaseSigning =
+    listOf(keystorePath, keystorePassword, releaseKeyAlias, releaseKeyPassword).any { it != null }
+
+  if (hasReleaseSigning) {
+    require(keystorePath != null && keystorePassword != null && releaseKeyAlias != null) {
+      "Release signing requires ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS."
+    }
+    val keystoreFile = file(keystorePath)
+    require(keystoreFile.isFile) {
+      "ANDROID_KEYSTORE_PATH must point to an existing file: $keystorePath"
+    }
+    signingConfigs {
+      create("release") {
+        storeFile = keystoreFile
+        storePassword = keystorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword ?: keystorePassword
+        enableV1Signing = false
+        enableV2Signing = true
+        enableV3Signing = true
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
 

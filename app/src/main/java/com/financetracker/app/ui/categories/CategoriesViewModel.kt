@@ -1,6 +1,7 @@
 package com.financetracker.app.ui.categories
 
 import android.database.sqlite.SQLiteConstraintException
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.CategoryDao
@@ -88,6 +89,7 @@ class CategoriesViewModel(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
+        runCatching { Log.w("CategoriesViewModel", "Failed to add category '$cleanName'", e) }
         _errorMessage.value = "Gagal menambahkan kategori '$cleanName'."
       }
     }
@@ -105,6 +107,7 @@ class CategoriesViewModel(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
+        runCatching { Log.w("CategoriesViewModel", "Failed to update category '${clean.name}'", e) }
         _errorMessage.value = "Gagal memperbarui kategori '${clean.name}'."
       }
     }
@@ -116,14 +119,27 @@ class CategoriesViewModel(
         if (reassignTo == null) {
           categoryDao.delete(category)
         } else {
+          if (reassignTo == category.id) {
+            _errorMessage.value =
+              "Kategori tujuan pengalihan tidak boleh sama dengan '${category.name}'."
+            return@launch
+          }
+          val target = categoryDao.getByIdOnce(reassignTo)
+          if (target == null || target.type != category.type) {
+            _errorMessage.value =
+              "Kategori tujuan pengalihan harus bertipe sama dengan '${category.name}'."
+            return@launch
+          }
           categoryDao.reassignAndDelete(category.id, reassignTo)
         }
       } catch (e: SQLiteConstraintException) {
+        runCatching { Log.w("CategoriesViewModel", "Constraint prevented deleting '${category.name}'", e) }
         _errorMessage.value =
           "Tidak dapat menghapus kategori '${category.name}' karena masih digunakan oleh transaksi, pengingat, atau kewajiban."
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
+        runCatching { Log.w("CategoriesViewModel", "Failed to delete category '${category.name}'", e) }
         _errorMessage.value = "Gagal menghapus kategori '${category.name}'."
       }
     }
