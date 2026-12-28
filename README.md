@@ -24,30 +24,27 @@ Most personal finance apps require an account, send transaction history to remot
 
 ## Installation
 
-> [!NOTE]
-> Screenshots and features in this README reflect the current `main` branch. The published pre-built APK below is still `v1.1.0`, which predates the Warm Pocket UI overhaul.
-
 ### Download pre-built APK
 
 Download the latest published release APK to your Android device:
-[FinanceTracker-v1.1.0.apk](https://github.com/afif25fradana/Finance-Tracker/releases/download/v1.1.0/FinanceTracker-v1.1.0.apk)
+[FinanceTracker-v1.2.0.apk](https://github.com/afif25fradana/Finance-Tracker/releases/download/v1.2.0/FinanceTracker-v1.2.0.apk)
 
 Because this APK is self-signed outside Google Play, Android may prompt you to allow **Install unknown apps** for your browser or file manager. If Google Play Protect warns about an unrecognized publisher, tap **More details** and **Install anyway** after checking the file hash.
 
 | File | SHA-256 |
 | :--- | :--- |
-| `FinanceTracker-v1.1.0.apk` | `e9d26deef831b48afde0727a86fed7ad5077ef69d90b00194db34944fcbe9655` |
+| `FinanceTracker-v1.2.0.apk` | `5b00a64fcaf308f551d759c42e63d46e6442d907aca0b81ecc0fbf07f722b539` |
 
 Verify on Windows (PowerShell):
 
 ```powershell
-Get-FileHash FinanceTracker-v1.1.0.apk -Algorithm SHA256
+Get-FileHash FinanceTracker-v1.2.0.apk -Algorithm SHA256
 ```
 
 Verify on macOS or Linux:
 
 ```bash
-sha256sum FinanceTracker-v1.1.0.apk
+sha256sum FinanceTracker-v1.2.0.apk
 ```
 
 ### Build from source
