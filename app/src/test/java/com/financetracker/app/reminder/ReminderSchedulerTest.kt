@@ -107,7 +107,7 @@ class ReminderSchedulerTest {
     val channel = notificationManager.getNotificationChannel(ReminderScheduler.CHANNEL_ID)
     assertNotNull(channel)
     assertEquals(ReminderScheduler.CHANNEL_ID, channel.id)
-    assertEquals("Recurring reminders", channel.name.toString())
+    assertEquals("Pengingat rutin", channel.name.toString())
     assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
   }
 

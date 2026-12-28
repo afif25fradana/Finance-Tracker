@@ -20,6 +20,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -186,5 +188,55 @@ class HistoryViewModelTest {
     assertEquals(com.financetracker.app.ui.components.MAX_SEARCH_QUERY_LENGTH, state.searchQuery.length)
     assertEquals(50, state.searchQuery.length)
     assertEquals(pastedText.take(50), state.searchQuery)
+  }
+
+  @Test
+  fun uiState_distinguishesEmptyLedgerFromEmptyFilterResult_andResetsFilters() = runTest(testDispatcher) {
+    val catGroceries = Category(1L, "Belanja", TransactionType.EXPENSE, 0xFF1B5543, "shopping_cart", true)
+    val catSalary = Category(2L, "Gaji", TransactionType.INCOME, 0xFF276A54, "payments", true)
+    val tx1 = Transaction(1L, 75_000L, TransactionType.EXPENSE, 1L, LocalDate.of(2026, 9, 10).toEpochDay(), "Sayur")
+    val tx2 = Transaction(2L, 5_000_000L, TransactionType.INCOME, 2L, LocalDate.of(2026, 9, 1).toEpochDay(), "Gaji bulanan")
+
+    val emptyVm = HistoryViewModel(FakeTransactionDao(), FakeCategoryDao(listOf(catGroceries, catSalary)))
+    val emptyState = emptyVm.uiState.first { it.availableCategories.size == 2 }
+    assertEquals(0, emptyState.totalCount)
+    assertEquals(0, emptyState.matchedCount)
+    assertFalse(emptyState.hasActiveFilters)
+    assertTrue(emptyState.months.isEmpty())
+
+    val savedState = SavedStateHandle()
+    val populatedVm = HistoryViewModel(
+      FakeTransactionDao(listOf(tx1, tx2)),
+      FakeCategoryDao(listOf(catGroceries, catSalary)),
+      savedState
+    )
+    val initial = populatedVm.uiState.first { it.totalCount == 2 }
+    assertEquals(2, initial.matchedCount)
+    assertFalse(initial.hasActiveFilters)
+    assertEquals(4_925_000L, initial.months.first().net)
+
+    populatedVm.onCategoryFilterChange(1L)
+    advanceUntilIdle()
+    val catFiltered = populatedVm.uiState.first { it.categoryFilterId == 1L }
+    assertEquals(2, catFiltered.totalCount)
+    assertEquals(1, catFiltered.matchedCount)
+    assertTrue(catFiltered.hasActiveFilters)
+    assertEquals(1L, catFiltered.months.flatMap { it.rows }.first().id)
+
+    populatedVm.onSearchQueryChange("tidak-ada")
+    advanceUntilIdle()
+    val noMatch = populatedVm.uiState.first { it.searchQuery == "tidak-ada" }
+    assertEquals(2, noMatch.totalCount)
+    assertEquals(0, noMatch.matchedCount)
+    assertTrue(noMatch.hasActiveFilters)
+    assertTrue(noMatch.months.isEmpty())
+
+    populatedVm.resetFilters()
+    advanceUntilIdle()
+    val reset = populatedVm.uiState.first { !it.hasActiveFilters }
+    assertEquals("", reset.searchQuery)
+    assertNull(reset.typeFilter)
+    assertNull(reset.categoryFilterId)
+    assertEquals(2, reset.matchedCount)
   }
 }

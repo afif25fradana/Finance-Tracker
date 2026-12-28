@@ -186,7 +186,7 @@ class BackupRestoreViewModelTest {
 
     assertFalse(restoredState.isError)
     assertNull(restoredState.pendingRestore)
-    assertTrue(restoredState.message!!.contains("Restore completed"))
+    assertTrue(restoredState.message!!.contains("Pemulihan selesai"))
   }
 
   @Test
@@ -330,7 +330,7 @@ class BackupRestoreViewModelTest {
 
     assertTrue(errorState.isError)
     assertNull(errorState.pendingRestore)
-    assertEquals("Selected file exceeds maximum backup size of 10 MB.", errorState.message)
+    assertEquals("Ukuran file melebihi batas maksimum cadangan 10 MB.", errorState.message)
   }
 
   @Test
@@ -346,7 +346,7 @@ class BackupRestoreViewModelTest {
     val errorState = viewModel.uiState.first { !it.isWorking && it.message != null }
 
     assertTrue(errorState.isError)
-    assertEquals("Could not open the selected file.", errorState.message)
+    assertEquals("Tidak dapat membuka file yang dipilih.", errorState.message)
   }
 
   @Test
@@ -363,7 +363,7 @@ class BackupRestoreViewModelTest {
 
     assertFalse(errorState.isWorking)
     assertTrue(errorState.isError)
-    assertEquals("Could not open the selected file for writing.", errorState.message)
+    assertEquals("Tidak dapat membuka file tujuan untuk menulis.", errorState.message)
   }
 
   @Test
@@ -389,7 +389,7 @@ class BackupRestoreViewModelTest {
     val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
 
     assertFalse(restoredState.isError)
-    assertTrue(restoredState.message!!.contains("Restore completed"))
+    assertTrue(restoredState.message!!.contains("Pemulihan selesai"))
     assertTrue(restoredState.message!!.contains("alarm", ignoreCase = true))
   }
 
@@ -415,8 +415,8 @@ class BackupRestoreViewModelTest {
     val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
 
     assertFalse(restoredState.isError)
-    assertTrue(restoredState.message!!.contains("Restore completed"))
-    assertTrue(restoredState.message!!.contains("Reminder alarms could not be updated."))
+    assertTrue(restoredState.message!!.contains("Pemulihan selesai"))
+    assertTrue(restoredState.message!!.contains("Alarm pengingat tidak dapat diperbarui."))
   }
 
   @Test
@@ -445,8 +445,8 @@ class BackupRestoreViewModelTest {
     val restoredState = viewModel.uiState.first { !it.isWorking && it.message != null }
 
     assertFalse(restoredState.isError)
-    assertTrue(restoredState.message!!.contains("Restore completed"))
-    assertTrue(restoredState.message!!.contains("Reminder alarms could not be updated."))
+    assertTrue(restoredState.message!!.contains("Pemulihan selesai"))
+    assertTrue(restoredState.message!!.contains("Alarm pengingat tidak dapat diperbarui."))
   }
 
   @Test
@@ -488,7 +488,7 @@ class BackupRestoreViewModelTest {
     val state = viewModel.uiState.value
     assertFalse(state.isWorking)
     assertFalse(state.isError)
-    assertEquals("Backup created: 1 transaction(s).", state.message)
+    assertEquals("Cadangan dibuat: 1 transaksi.", state.message)
 
     val decoded = BackupCodec.decode(outStream.toString(Charsets.UTF_8.name()))
     assertTrue(decoded is BackupResult.Valid)
@@ -504,5 +504,49 @@ class BackupRestoreViewModelTest {
     assertEquals("UNPAID", debt.status)
     assertEquals("SPaylater", debt.provider)
     assertEquals(20080L, debt.dueDate)
+  }
+
+  @Test
+  fun refreshCounts_populatesAllFourTableCounts() = runTest(testDispatcher) {
+    val dao = FakeBackupDao().apply {
+      existingCategories.add(
+        Category(id = 1L, name = "Makan & Minum", type = TransactionType.EXPENSE, color = 0xFF123456, icon = "restaurant", isDefault = true)
+      )
+      existingTransactions.add(
+        Transaction(id = 10L, amount = 50_000L, type = TransactionType.EXPENSE, categoryId = 1L, date = 20000L, note = "Kopi")
+      )
+      existingTransactions.add(
+        Transaction(id = 11L, amount = 25_000L, type = TransactionType.EXPENSE, categoryId = 1L, date = 20001L, note = "Teh")
+      )
+      existingRecurring.add(
+        RecurringItem(id = 100L, categoryId = 1L, amount = 250_000L, frequency = RecurringFrequency.MONTHLY, nextDueDate = 20050L)
+      )
+      existingDebtItems.add(
+        DebtItem(
+          id = 200L,
+          amount = 150_000L,
+          type = DebtType.BORROWED,
+          status = DebtStatus.UNPAID,
+          categoryId = 1L,
+          provider = "SPaylater",
+          note = "Cicilan",
+          dueDate = 20080L
+        )
+      )
+    }
+    val viewModel = BackupRestoreViewModel(
+      context = dummyContext,
+      backupDao = dao,
+      ioDispatcher = testDispatcher
+    )
+
+    viewModel.refreshCounts()
+    advanceUntilIdle()
+
+    val counts = viewModel.uiState.value.tableCounts
+    assertEquals(1, counts.categories)
+    assertEquals(2, counts.transactions)
+    assertEquals(1, counts.recurringItems)
+    assertEquals(1, counts.debtItems)
   }
 }

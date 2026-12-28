@@ -297,4 +297,53 @@ class DebtDaoTest {
     assertEquals(MAX_NOTE_LENGTH, tx.note.length)
     assertEquals("A".repeat(MAX_NOTE_LENGTH), tx.note)
   }
+
+  @Test
+  fun deleteUnpaidById_deletesUnpaidItemAndReturnsOne() = runTest {
+    val debtId = debtDao.insert(
+      DebtItem(
+        amount = 120000,
+        type = DebtType.BORROWED,
+        status = DebtStatus.UNPAID,
+        categoryId = defaultCategoryId,
+        provider = "SPaylater",
+        note = "Mouse",
+        dueDate = 20740
+      )
+    )
+
+    val deletedCount = debtDao.deleteUnpaidById(debtId)
+
+    assertEquals(1, deletedCount)
+    assertNull(debtDao.getByIdOnce(debtId))
+    assertTrue(debtDao.getUnpaid().first().isEmpty())
+  }
+
+  @Test
+  fun deleteUnpaidById_ignoresSettledItemAndReturnsZero() = runTest {
+    val debtId = debtDao.insert(
+      DebtItem(
+        amount = 120000,
+        type = DebtType.BORROWED,
+        status = DebtStatus.SETTLED,
+        categoryId = defaultCategoryId,
+        provider = "SPaylater",
+        note = "Settled item",
+        dueDate = 20740,
+        settledDate = 20740
+      )
+    )
+
+    val deletedCount = debtDao.deleteUnpaidById(debtId)
+
+    assertEquals(0, deletedCount)
+    assertNotNull(debtDao.getByIdOnce(debtId))
+  }
+
+  @Test
+  fun deleteUnpaidById_missingIdReturnsZero() = runTest {
+    val deletedCount = debtDao.deleteUnpaidById(999_999L)
+
+    assertEquals(0, deletedCount)
+  }
 }

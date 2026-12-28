@@ -6,15 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.CategoryDao
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.MAX_CATEGORY_NAME_LENGTH
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-import com.financetracker.app.ui.components.MAX_CATEGORY_NAME_LENGTH
 
 data class CategoryRow(
   val category: Category,
@@ -64,9 +63,15 @@ class CategoriesViewModel(
       )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CategoriesUiState())
 
-  fun add(name: String, type: TransactionType, color: Long) {
+  fun add(
+    name: String,
+    type: TransactionType,
+    color: Long,
+    icon: String = "category"
+  ) {
     val cleanName = name.trim().take(MAX_CATEGORY_NAME_LENGTH)
     if (cleanName.isEmpty()) return
+    val cleanIcon = icon.trim().ifEmpty { "category" }
     viewModelScope.launch {
       try {
         categoryDao.insert(
@@ -74,20 +79,23 @@ class CategoriesViewModel(
             name = cleanName,
             type = type,
             color = color,
-            icon = "category",
+            icon = cleanIcon,
             isDefault = false
           )
         )
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        _errorMessage.value = "Failed to add category '$cleanName'."
+        _errorMessage.value = "Gagal menambahkan kategori '$cleanName'."
       }
     }
   }
 
   fun update(category: Category) {
-    val clean = category.copy(name = category.name.trim().take(MAX_CATEGORY_NAME_LENGTH))
+    val clean = category.copy(
+      name = category.name.trim().take(MAX_CATEGORY_NAME_LENGTH),
+      icon = category.icon.trim().ifEmpty { "category" }
+    )
     if (clean.name.isEmpty()) return
     viewModelScope.launch {
       try {
@@ -95,7 +103,7 @@ class CategoriesViewModel(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        _errorMessage.value = "Failed to update category '${clean.name}'."
+        _errorMessage.value = "Gagal memperbarui kategori '${clean.name}'."
       }
     }
   }
@@ -109,11 +117,12 @@ class CategoriesViewModel(
           categoryDao.reassignAndDelete(category.id, reassignTo)
         }
       } catch (e: SQLiteConstraintException) {
-        _errorMessage.value = "Cannot delete category '${category.name}': it is referenced by existing transactions, recurring items, or debt items."
+        _errorMessage.value =
+          "Tidak dapat menghapus kategori '${category.name}' karena masih digunakan oleh transaksi, pengingat, atau kewajiban."
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        _errorMessage.value = "Failed to delete category '${category.name}'."
+        _errorMessage.value = "Gagal menghapus kategori '${category.name}'."
       }
     }
   }

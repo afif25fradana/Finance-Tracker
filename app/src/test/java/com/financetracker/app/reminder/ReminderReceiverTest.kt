@@ -170,7 +170,7 @@ class ReminderReceiverTest {
     assertNotNull(notification)
     assertEquals(ReminderScheduler.CHANNEL_ID, notification.channelId)
     assertEquals("Groceries · ${formatRupiah(150_000L)}", notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-    assertEquals("Due today. Tap to log it manually — nothing was auto-added.", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+    assertEquals("Jatuh tempo hari ini. Ketuk untuk mencatat secara manual.", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
 
     val updatedItem = db.recurringItemDao().getByIdOnce(itemId)
     assertNotNull(updatedItem)

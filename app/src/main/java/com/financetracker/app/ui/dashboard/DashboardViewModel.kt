@@ -6,29 +6,30 @@ import androidx.lifecycle.viewModelScope
 import com.financetracker.app.data.dao.CategoryDao
 import com.financetracker.app.data.dao.DebtDao
 import com.financetracker.app.data.dao.TransactionDao
-import com.financetracker.app.data.entity.DebtItem
 import com.financetracker.app.data.entity.DebtStatus
 import com.financetracker.app.data.entity.DebtType
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import com.financetracker.app.data.entity.TransactionType
 import com.financetracker.app.ui.components.TransactionRow
 import com.financetracker.app.ui.components.epochDayToMonthLabel
 import com.financetracker.app.ui.components.todayEpochDay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
-private val MONTH_LABEL = DateTimeFormatter.ofPattern("MMM")
+private val MONTH_LABEL: DateTimeFormatter =
+  DateTimeFormatter.ofPattern("MMM", Locale.forLanguageTag("id-ID"))
 
 data class CashflowPoint(
   val label: String,
@@ -61,6 +62,10 @@ data class DebtRow(
 data class DashboardUiState(
   val monthLabel: String = "",
   val balance: Long = 0,
+  val paylaterTotal: Long = 0,
+  val paylaterCount: Int = 0,
+  val receivableTotal: Long = 0,
+  val receivableCount: Int = 0,
   val monthIncome: Long = 0,
   val monthExpense: Long = 0,
   val monthNet: Long = 0,
@@ -152,7 +157,7 @@ class DashboardViewModel(
         .sortedByDescending { it.second }
 
       val totalExpense = monthExpenses.sumOf { it.second }.coerceAtLeast(1)
-      val categories = monthExpenses.map { (cat, amount) ->
+      val categorySlices = monthExpenses.map { (cat, amount) ->
         CategorySlice(
           name = cat.name,
           color = cat.color,
@@ -170,13 +175,25 @@ class DashboardViewModel(
           dateEpochDay = tx.date,
           amount = tx.amount,
           type = tx.type,
-          categoryName = cat?.name ?: "Deleted",
+          categoryName = cat?.name ?: "Lainnya",
           categoryColor = cat?.color ?: 0xFF8A8A8A,
           categoryIcon = cat?.icon ?: ""
         )
       }
 
+      var paylaterTotal = 0L
+      var paylaterCount = 0
+      var receivableTotal = 0L
+      var receivableCount = 0
+
       val debtRows = unpaidDebts.map { debt ->
+        if (debt.type == DebtType.BORROWED) {
+          paylaterTotal += debt.amount
+          paylaterCount++
+        } else {
+          receivableTotal += debt.amount
+          receivableCount++
+        }
         val cat = byId[debt.categoryId]
         DebtRow(
           id = debt.id,
@@ -184,7 +201,7 @@ class DashboardViewModel(
           type = debt.type,
           status = debt.status,
           categoryId = debt.categoryId,
-          categoryName = cat?.name ?: "Unknown",
+          categoryName = cat?.name ?: "Tidak diketahui",
           categoryColor = cat?.color ?: 0xFF8A8A8A,
           categoryIcon = cat?.icon ?: "",
           provider = debt.provider,
@@ -196,12 +213,16 @@ class DashboardViewModel(
       DashboardUiState(
         monthLabel = epochDayToMonthLabel(today.toEpochDay()),
         balance = balance,
+        paylaterTotal = paylaterTotal,
+        paylaterCount = paylaterCount,
+        receivableTotal = receivableTotal,
+        receivableCount = receivableCount,
         monthIncome = monthIncome,
         monthExpense = monthExpense,
         monthNet = monthNet,
         netDeltaPercent = delta,
         cashflow = cashflow,
-        categories = categories,
+        categories = categorySlices,
         recent = recent,
         unpaidDebts = debtRows,
         errorMessage = errorMessage
@@ -217,18 +238,38 @@ class DashboardViewModel(
     viewModelScope.launch {
       try {
         val dao = debtDao ?: run {
-          _errorMessage.value = "Could not settle debt: debt tracking is unavailable."
+          _errorMessage.value = "Tidak dapat melunasi catatan: fitur catatan utang tidak tersedia."
           return@launch
         }
         val txId = dao.settleDebt(debtId, date, note)
         if (txId < 0L) {
-          _errorMessage.value = "Could not settle debt. Please try again."
+          _errorMessage.value = "Tidak dapat melunasi catatan. Coba lagi."
         }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         runCatching { Log.w("DashboardViewModel", "Failed to settle debt $debtId", e) }
-        _errorMessage.value = "Failed to settle debt."
+        _errorMessage.value = "Gagal melunasi catatan."
+      }
+    }
+  }
+
+  fun deleteDebt(debtId: Long) {
+    viewModelScope.launch {
+      try {
+        val dao = debtDao ?: run {
+          _errorMessage.value = "Tidak dapat menghapus catatan: fitur catatan utang tidak tersedia."
+          return@launch
+        }
+        val deleted = dao.deleteUnpaidById(debtId)
+        if (deleted <= 0) {
+          _errorMessage.value = "Catatan tidak dapat dihapus karena sudah lunas atau tidak ditemukan."
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        runCatching { Log.w("DashboardViewModel", "Failed to delete debt $debtId", e) }
+        _errorMessage.value = "Gagal menghapus catatan."
       }
     }
   }

@@ -44,25 +44,25 @@ class AppDatabaseTest {
     assertEquals(9, categories.size)
 
     val expectedCategories = listOf(
-      "Bills & Utilities",
-      "Dining & Cafes",
-      "Entertainment",
-      "Groceries",
-      "Health & Wellness",
-      "Rent & Housing",
-      "Salary & Income",
-      "Tech & Subs",
-      "Transport & Fuel"
+      "Belanja Harian",
+      "Gaji & Pendapatan",
+      "Hiburan",
+      "Kesehatan",
+      "Makan & Minum",
+      "Tagihan & Utilitas",
+      "Teknologi & Langganan",
+      "Tempat Tinggal",
+      "Transportasi"
     )
     assertEquals(expectedCategories, categories.map { it.name })
     assertTrue(categories.all { it.isDefault })
 
-    val salaryCat = categories.first { it.name == "Salary & Income" }
+    val salaryCat = categories.first { it.name == "Gaji & Pendapatan" }
     assertEquals(TransactionType.INCOME, salaryCat.type)
     assertEquals(0xFF1B5543, salaryCat.color)
     assertEquals("payments", salaryCat.icon)
 
-    val groceriesCat = categories.first { it.name == "Groceries" }
+    val groceriesCat = categories.first { it.name == "Belanja Harian" }
     assertEquals(TransactionType.EXPENSE, groceriesCat.type)
     assertEquals(0xFF276A54, groceriesCat.color)
     assertEquals("shopping_cart", groceriesCat.icon)

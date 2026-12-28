@@ -82,7 +82,7 @@ class RecurringViewModel(
         throw e
       } catch (e: Exception) {
         Log.w("RecurringViewModel", "Failed to save recurring reminder", e)
-        _errorMessage.value = "Failed to save reminder."
+        _errorMessage.value = "Gagal menyimpan pengingat."
         return@launch
       }
       try {
@@ -91,7 +91,7 @@ class RecurringViewModel(
         throw e
       } catch (e: Exception) {
         Log.w("RecurringViewModel", "Failed to schedule alarm", e)
-        _warningMessage.value = "Reminder saved, but alarm scheduling failed."
+        _warningMessage.value = "Pengingat tersimpan, tetapi jadwal alarm gagal dibuat."
       }
     }
   }
@@ -110,7 +110,7 @@ class RecurringViewModel(
         throw e
       } catch (e: Exception) {
         Log.w("RecurringViewModel", "Failed to update recurring reminder", e)
-        _errorMessage.value = "Failed to update reminder."
+        _errorMessage.value = "Gagal memperbarui pengingat."
         return@launch
       }
       try {
@@ -119,7 +119,7 @@ class RecurringViewModel(
         throw e
       } catch (e: Exception) {
         Log.w("RecurringViewModel", "Failed to schedule alarm", e)
-        _warningMessage.value = "Reminder updated, but alarm scheduling failed."
+        _warningMessage.value = "Pengingat diperbarui, tetapi jadwal alarm gagal dibuat."
       }
     }
   }
@@ -132,7 +132,7 @@ class RecurringViewModel(
         throw e
       } catch (e: Exception) {
         Log.w("RecurringViewModel", "Failed to delete recurring reminder", e)
-        _errorMessage.value = "Failed to delete reminder."
+        _errorMessage.value = "Gagal menghapus pengingat."
         return@launch
       }
       try {
@@ -141,7 +141,7 @@ class RecurringViewModel(
         throw e
       } catch (e: Exception) {
         Log.w("RecurringViewModel", "Failed to cancel alarm", e)
-        _warningMessage.value = "Reminder deleted, but alarm cancellation failed."
+        _warningMessage.value = "Pengingat dihapus, tetapi pembatalan alarm gagal."
       }
     }
   }

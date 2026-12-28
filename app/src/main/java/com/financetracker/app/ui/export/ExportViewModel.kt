@@ -17,6 +17,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,7 @@ data class ExportUiState(
   val fromEpochDay: Long = LocalDate.now().withDayOfMonth(1).toEpochDay(),
   val toEpochDay: Long = todayEpochDay(),
   val format: ExportFormat = ExportFormat.CSV,
+  val matchedCount: Int = 0,
   val isExporting: Boolean = false,
   val message: String? = null,
   val isError: Boolean = false
@@ -51,6 +53,7 @@ class ExportViewModel(
   private val appContext = context.applicationContext
   private val openOutputStream: (Uri) -> OutputStream? =
     openOutputStream ?: { uri -> appContext.contentResolver.openOutputStream(uri) }
+  private var countJob: Job? = null
 
   companion object {
     private const val KEY_FROM = "export_from"
@@ -69,17 +72,53 @@ class ExportViewModel(
 
   fun onFromChange(epochDay: Long) {
     savedStateHandle?.set(KEY_FROM, epochDay)
-    _uiState.update { it.copy(fromEpochDay = epochDay, message = null) }
+    _uiState.update { it.copy(fromEpochDay = epochDay, message = null, isError = false) }
   }
 
   fun onToChange(epochDay: Long) {
     savedStateHandle?.set(KEY_TO, epochDay)
-    _uiState.update { it.copy(toEpochDay = epochDay, message = null) }
+    _uiState.update { it.copy(toEpochDay = epochDay, message = null, isError = false) }
+  }
+
+  fun onRangeChange(fromEpochDay: Long, toEpochDay: Long) {
+    savedStateHandle?.set(KEY_FROM, fromEpochDay)
+    savedStateHandle?.set(KEY_TO, toEpochDay)
+    _uiState.update {
+      it.copy(
+        fromEpochDay = fromEpochDay,
+        toEpochDay = toEpochDay,
+        message = null,
+        isError = false
+      )
+    }
   }
 
   fun onFormatChange(format: ExportFormat) {
     savedStateHandle?.set(KEY_FORMAT, format.name)
-    _uiState.update { it.copy(format = format, message = null) }
+    _uiState.update { it.copy(format = format, message = null, isError = false) }
+  }
+
+  fun refreshCount() {
+    countJob?.cancel()
+    val state = _uiState.value
+    if (state.fromEpochDay > state.toEpochDay) {
+      _uiState.update { it.copy(matchedCount = 0) }
+      return
+    }
+    val from = state.fromEpochDay
+    val to = state.toEpochDay
+    countJob = viewModelScope.launch {
+      try {
+        val count = withContext(ioDispatcher) {
+          transactionDao.getBetweenOnce(from, to).size
+        }
+        _uiState.update { it.copy(matchedCount = count) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        runCatching { Log.w("ExportViewModel", "Failed to count transactions for range", e) }
+      }
+    }
   }
 
   private class UserFacingExportException(message: String) : IllegalStateException(message)
@@ -87,7 +126,12 @@ class ExportViewModel(
   fun validateDateRange(): Boolean {
     val state = _uiState.value
     if (state.fromEpochDay > state.toEpochDay) {
-      _uiState.update { it.copy(message = "From date must be on or before To date.", isError = true) }
+      _uiState.update {
+        it.copy(
+          message = "Tanggal mulai harus sama dengan atau sebelum tanggal akhir.",
+          isError = true
+        )
+      }
       return false
     }
     return true
@@ -107,11 +151,16 @@ class ExportViewModel(
             ExportFormat.JSON -> exportToJson(rows)
           }
           openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-            ?: throw UserFacingExportException("Export failed. Could not open destination file.")
+            ?: throw UserFacingExportException("Ekspor gagal. Tidak dapat membuka file tujuan.")
           rows
         }
-        val noun = if (rows.size == 1) "transaction" else "transactions"
-        _uiState.update { it.copy(message = "Exported ${rows.size} $noun.", isError = false) }
+        _uiState.update {
+          it.copy(
+            matchedCount = rows.size,
+            message = "Berhasil mengekspor ${rows.size} transaksi.",
+            isError = false
+          )
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: UserFacingExportException) {
@@ -119,10 +168,20 @@ class ExportViewModel(
         _uiState.update { it.copy(message = e.message, isError = true) }
       } catch (e: IOException) {
         runCatching { Log.w("ExportViewModel", "Export I/O failed", e) }
-        _uiState.update { it.copy(message = "Export failed. Could not write to destination.", isError = true) }
+        _uiState.update {
+          it.copy(
+            message = "Ekspor gagal. Tidak dapat menulis ke file tujuan.",
+            isError = true
+          )
+        }
       } catch (e: Exception) {
         runCatching { Log.w("ExportViewModel", "Export failed", e) }
-        _uiState.update { it.copy(message = "Export failed. Could not read transactions.", isError = true) }
+        _uiState.update {
+          it.copy(
+            message = "Ekspor gagal. Tidak dapat membaca data transaksi.",
+            isError = true
+          )
+        }
       } finally {
         _uiState.update { it.copy(isExporting = false) }
       }

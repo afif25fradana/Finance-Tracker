@@ -26,7 +26,7 @@ class NavigationInstrumentationTest {
   fun bottomNavigation_switchesAllTabsAndUpdatesCurrentRoute() {
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
-    composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finance Track").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
@@ -34,7 +34,7 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_history").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("nav_history").assertIsSelected()
-    composeTestRule.onNodeWithText("Search transactions...").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Cari catatan atau kategori...").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<HistoryRoute>() == true)
     }
@@ -42,58 +42,78 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_categories").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("nav_categories").assertIsSelected()
-    composeTestRule.onNodeWithText("Add Category").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Tambah").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<CategoriesRoute>() == true)
     }
 
+    composeTestRule.onNodeWithTag("nav_tools").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("nav_tools").assertIsSelected()
+    composeTestRule.onNodeWithTag("tool_reminders").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("tool_export").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("tool_backup").assertIsDisplayed()
+    composeTestRule.activityRule.scenario.onActivity {
+      assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<ToolsRoute>() == true)
+    }
+
     composeTestRule.onNodeWithTag("nav_add").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("nav_add").assertIsSelected()
-    composeTestRule.onNodeWithText("New Transaction").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Catat transaksi").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<AddTransactionRoute>() == true)
     }
 
+    composeTestRule.onNodeWithContentDescription("Tutup").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
+
     composeTestRule.onNodeWithTag("nav_dashboard").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("nav_dashboard").assertIsSelected()
-    composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finance Track").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<DashboardRoute>() == true)
     }
   }
 
   @Test
-  fun subRoutes_navigateFromDashboardAndBackPressRestoresDashboard() {
-    composeTestRule.onNodeWithText("Reminders").performClick()
+  fun subRoutes_navigateFromToolsHubAndBackPressRestoresTools() {
+    composeTestRule.onNodeWithTag("nav_tools").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("nav_tools").assertIsSelected()
+
+    composeTestRule.onNodeWithTag("tool_reminders").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Pengingat").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<RecurringRoute>() == true)
     }
-    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.onNodeWithContentDescription("Kembali").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Finance Tracker").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_tools").assertIsSelected()
 
-    composeTestRule.onNodeWithText("Export").performClick()
+    composeTestRule.onNodeWithTag("tool_export").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<ExportRoute>() == true)
     }
-    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.onNodeWithContentDescription("Kembali").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
 
-    composeTestRule.onNodeWithText("Backup").performClick()
+    composeTestRule.onNodeWithTag("tool_backup").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Cadangkan & pulihkan").assertIsDisplayed()
     composeTestRule.activityRule.scenario.onActivity {
       assertTrue(it.navController?.currentBackStackEntry?.destination?.hasRoute<BackupRestoreRoute>() == true)
     }
-    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.onNodeWithContentDescription("Kembali").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
   }
@@ -103,18 +123,18 @@ class NavigationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_add").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("+Rp50.000").performClick()
+    composeTestRule.onNodeWithText("+50rb").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("50.000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Rp50.000").assertIsDisplayed()
 
-    composeTestRule.onNodeWithTag("nav_history").performClick()
+    composeTestRule.onNodeWithContentDescription("Tutup").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Search transactions...").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("bottom_navigation_bar").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("nav_add").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onAllNodesWithText("50.000").assertCountEquals(0)
-    composeTestRule.onNodeWithText("0").assertIsDisplayed()
+    composeTestRule.onAllNodesWithText("Rp50.000").assertCountEquals(0)
+    composeTestRule.onNodeWithText("Rp0").assertIsDisplayed()
   }
 }

@@ -7,9 +7,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.financetracker.app.ui.entry.AddEditTransactionViewModel
 import org.junit.Assert.assertEquals
@@ -30,26 +30,29 @@ class ProcessDeathRestorationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_add").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("New Transaction").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Catat transaksi").assertIsDisplayed()
 
-    composeTestRule.onNodeWithText("Income").performClick()
+    composeTestRule.onNodeWithText("Pemasukan").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Salary & Income").assertIsDisplayed()
 
-    composeTestRule.onNodeWithText("+Rp50.000").performClick()
+    composeTestRule.onNodeWithText("+50rb").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("50.000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Rp50.000").assertIsDisplayed()
 
-    composeTestRule.onAllNodes(hasSetTextAction())[1].performTextInput("SavedState death roundtrip")
+    composeTestRule.onNodeWithText("Lanjut").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Gaji & Pendapatan").assertIsDisplayed()
+
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("SavedState death roundtrip")
+    composeTestRule.waitForIdle()
+    closeSoftKeyboard()
     composeTestRule.onNodeWithText("SavedState death roundtrip").assertIsDisplayed()
 
     composeTestRule.activityRule.scenario.recreate()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("New Transaction").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Salary & Income").assertIsDisplayed()
-    composeTestRule.onNodeWithText("50.000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Rp50.000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Gaji & Pendapatan").assertIsDisplayed()
     composeTestRule.onNodeWithText("SavedState death roundtrip").assertIsDisplayed()
 
     composeTestRule.runOnIdle {
@@ -66,10 +69,9 @@ class ProcessDeathRestorationInstrumentationTest {
       assertNotNull("SavedStateHandle should not be null", savedStateHandle)
 
       assertEquals("INCOME", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_TYPE))
-      // Raw digits stored by onQuickAdd, not display-formatted string
       assertEquals("50000", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_AMOUNT))
       assertEquals("SavedState death roundtrip", savedStateHandle?.get<String>(AddEditTransactionViewModel.KEY_NOTE))
-      assertNotNull("Category ID should be saved in handle", savedStateHandle?.get<Long>(AddEditTransactionViewModel.KEY_CATEGORY_ID))
+      assertEquals(1, savedStateHandle?.get<Int>(AddEditTransactionViewModel.KEY_STAGE))
       assertEquals(true, savedStateHandle?.get<Boolean>(AddEditTransactionViewModel.KEY_RESTORED))
     }
   }
@@ -79,28 +81,34 @@ class ProcessDeathRestorationInstrumentationTest {
     composeTestRule.onNodeWithTag("nav_add").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Paylater / Utang").performClick()
+    composeTestRule.onNodeWithText("Paylater").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onAllNodes(hasSetTextAction())[0].performTextReplacement("SPaylater")
+    composeTestRule.onNodeWithText("+25rb").performClick()
     composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Lanjut").performClick()
+    composeTestRule.waitForIdle()
+
+    // Provider starts empty rather than pre-filled with a default value
+    composeTestRule.onNodeWithText("Penyedia / nama").assertIsDisplayed()
+    composeTestRule.onAllNodes(hasSetTextAction())[0].performTextInput("SPaylater")
+    composeTestRule.waitForIdle()
+    closeSoftKeyboard()
     composeTestRule.onNodeWithText("SPaylater").assertIsDisplayed()
 
-    composeTestRule.onNodeWithText("Due Date / Jatuh Tempo").performClick()
+    composeTestRule.onNodeWithText("Jatuh tempo").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("OK").performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithText("+Rp25.000").performClick()
+    composeTestRule.onNodeWithText("Pilih").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.activityRule.scenario.recreate()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Paylater / Utang").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Paylater").assertIsDisplayed()
     composeTestRule.onNodeWithText("SPaylater").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Due Date / Jatuh Tempo").assertIsDisplayed()
-    composeTestRule.onNodeWithText("25.000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Jatuh tempo").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Rp25.000").assertIsDisplayed()
 
     composeTestRule.runOnIdle {
       val activity = composeTestRule.activity

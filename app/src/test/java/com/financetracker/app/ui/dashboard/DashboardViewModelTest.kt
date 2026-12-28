@@ -60,6 +60,7 @@ class DashboardViewModelTest {
     var settledDebtId: Long? = null
     var settledDate: Long? = null
     var settledNote: String? = null
+    var deletedDebtId: Long? = null
 
     override fun getUnpaid(): Flow<List<DebtItem>> = unpaidFlow
     override fun getAll(): Flow<List<DebtItem>> = unpaidFlow
@@ -67,9 +68,16 @@ class DashboardViewModelTest {
     override suspend fun insert(item: DebtItem): Long = item.id
     override suspend fun insertTransaction(tx: Transaction): Long = tx.id
     override suspend fun update(item: DebtItem) {}
-    override suspend fun delete(item: DebtItem) {}
+    override suspend fun delete(item: DebtItem) {
+      unpaidFlow.value = unpaidFlow.value.filterNot { it.id == item.id }
+    }
     override suspend fun reassignCategory(oldCategoryId: Long, newCategoryId: Long): Int = 0
     override suspend fun countByCategoryId(categoryId: Long): Int = 0
+
+    override suspend fun deleteUnpaidById(id: Long): Int {
+      deletedDebtId = id
+      return 1
+    }
 
     override suspend fun settleDebt(debtId: Long, settlementDate: Long, settlementNote: String?): Long {
       settledDebtId = debtId
@@ -486,12 +494,93 @@ class DashboardViewModelTest {
     assertEquals(300_000L, state.categories.single().amount)
     assertEquals(1.0f, state.categories.single().fraction, 0.001f)
 
-    assertEquals("Deleted", state.recent[1].categoryName)
+    assertEquals("Lainnya", state.recent[1].categoryName)
     assertEquals(0xFF8A8A8A, state.recent[1].categoryColor)
     assertEquals("", state.recent[1].categoryIcon)
 
-    assertEquals("Unknown", state.unpaidDebts.single().categoryName)
+    assertEquals("Tidak diketahui", state.unpaidDebts.single().categoryName)
     assertEquals(0xFF8A8A8A, state.unpaidDebts.single().categoryColor)
     assertEquals("", state.unpaidDebts.single().categoryIcon)
+    assertEquals(100_000L, state.paylaterTotal)
+    assertEquals(1, state.paylaterCount)
+    assertEquals(0L, state.receivableTotal)
+    assertEquals(0, state.receivableCount)
+  }
+
+  @Test
+  fun uiState_computesPocketDeckPaylaterAndReceivableTotals() = runTest(testDispatcher) {
+    val cat = Category(1L, "Belanja", TransactionType.EXPENSE, 0xFF123456, "shopping_cart", true)
+    val debts = listOf(
+      DebtItem(1L, 300_000L, DebtType.BORROWED, DebtStatus.UNPAID, 1L, "SPaylater", "Sepatu", 20500L),
+      DebtItem(2L, 150_000L, DebtType.BORROWED, DebtStatus.UNPAID, 1L, "GoPay Later", "Makan", 20505L),
+      DebtItem(3L, 200_000L, DebtType.LENT, DebtStatus.UNPAID, 1L, "Budi", "Talangan", 20510L)
+    )
+    val viewModel = DashboardViewModel(
+      transactionDao = FakeTransactionDao(),
+      categoryDao = FakeCategoryDao(listOf(cat)),
+      debtDao = FakeDebtDao(debts)
+    )
+
+    val state = viewModel.uiState.first { it.unpaidDebts.size == 3 }
+    assertEquals(450_000L, state.paylaterTotal)
+    assertEquals(2, state.paylaterCount)
+    assertEquals(200_000L, state.receivableTotal)
+    assertEquals(1, state.receivableCount)
+  }
+
+  @Test
+  fun deleteDebt_delegatesToDebtDaoAndLeavesErrorNullOnSuccess() = runTest(testDispatcher) {
+    val fakeDebtDao = FakeDebtDao()
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), fakeDebtDao)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.deleteDebt(debtId = 42L)
+    advanceUntilIdle()
+
+    assertEquals(42L, fakeDebtDao.deletedDebtId)
+    assertNull(viewModel.uiState.value.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun deleteDebt_whenDaoReturnsZero_setsErrorMessage() = runTest(testDispatcher) {
+    val zeroDao = object : FakeDebtDao() {
+      override suspend fun deleteUnpaidById(id: Long): Int = 0
+    }
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), zeroDao)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.deleteDebt(debtId = 99L)
+    val errorState = viewModel.uiState.first { it.errorMessage != null }
+    assertNotNull(errorState.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun deleteDebt_whenDebtDaoIsNull_setsErrorMessage() = runTest(testDispatcher) {
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), debtDao = null)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.deleteDebt(debtId = 1L)
+    val errorState = viewModel.uiState.first { it.errorMessage != null }
+    assertNotNull(errorState.errorMessage)
+    collector.cancel()
+  }
+
+  @Test
+  fun deleteDebt_whenCancelled_rethrowsWithoutSettingErrorMessage() = runTest(testDispatcher) {
+    val cancellingDao = object : FakeDebtDao() {
+      override suspend fun deleteUnpaidById(id: Long): Int {
+        throw CancellationException("Cancelled")
+      }
+    }
+    val viewModel = DashboardViewModel(FakeTransactionDao(), FakeCategoryDao(), cancellingDao)
+    val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+    viewModel.deleteDebt(debtId = 5L)
+    advanceUntilIdle()
+
+    assertNull(viewModel.uiState.value.errorMessage)
+    collector.cancel()
   }
 }

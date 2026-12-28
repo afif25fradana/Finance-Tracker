@@ -84,7 +84,7 @@ class AddEditTransactionViewModelTest {
 
     override suspend fun insert(transaction: Transaction): Long {
       insertedTransactions.add(transaction)
-      return transaction.id
+      return if (transaction.id != 0L) transaction.id else insertedTransactions.size.toLong()
     }
 
     override suspend fun update(transaction: Transaction) {
@@ -221,7 +221,7 @@ class AddEditTransactionViewModelTest {
     viewModel.save()
     advanceUntilIdle()
 
-    assertEquals("Failed to save transaction", viewModel.uiState.value.error)
+    assertEquals("Gagal menyimpan transaksi", viewModel.uiState.value.error)
     assertFalse(viewModel.saved.value)
 
     shouldFail = false
@@ -248,7 +248,7 @@ class AddEditTransactionViewModelTest {
     viewModel.delete()
     advanceUntilIdle()
 
-    assertEquals("Failed to delete transaction", viewModel.uiState.value.error)
+    assertEquals("Gagal menghapus transaksi", viewModel.uiState.value.error)
     assertFalse(viewModel.deleted.value)
   }
   @Test
@@ -360,7 +360,7 @@ class AddEditTransactionViewModelTest {
     advanceUntilIdle()
 
     assertFalse(viewModel.saved.value)
-    assertEquals("Failed to save transaction", viewModel.uiState.value.error)
+    assertEquals("Gagal menyimpan transaksi", viewModel.uiState.value.error)
     assertEquals(0, fakeTxDao.insertedTransactions.size)
   }
 
@@ -396,7 +396,7 @@ class AddEditTransactionViewModelTest {
     advanceUntilIdle()
 
     assertFalse(viewModel.saved.value)
-    assertEquals("Failed to save transaction", viewModel.uiState.value.error)
+    assertEquals("Gagal menyimpan transaksi", viewModel.uiState.value.error)
 
     shouldFail = false
     viewModel.save()
@@ -452,7 +452,7 @@ class AddEditTransactionViewModelTest {
     advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.isEditing)
-    assertEquals("Failed to load transaction", viewModel.uiState.value.error)
+    assertEquals("Gagal memuat transaksi", viewModel.uiState.value.error)
     assertFalse(savedState.get<Boolean>(AddEditTransactionViewModel.KEY_RESTORED) == true)
 
     viewModel.onAmountChange("50000")
@@ -461,7 +461,7 @@ class AddEditTransactionViewModelTest {
     viewModel.save()
     advanceUntilIdle()
 
-    assertEquals("Failed to load transaction", viewModel.uiState.value.error)
+    assertEquals("Gagal memuat transaksi", viewModel.uiState.value.error)
     assertFalse(viewModel.saved.value)
     assertTrue(throwingDao.insertedTransactions.isEmpty())
     assertTrue(throwingDao.updatedTransactions.isEmpty())
@@ -486,7 +486,7 @@ class AddEditTransactionViewModelTest {
     advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.isEditing)
-    assertEquals("Transaction not found", viewModel.uiState.value.error)
+    assertEquals("Transaksi tidak ditemukan", viewModel.uiState.value.error)
     assertFalse(savedState.get<Boolean>(AddEditTransactionViewModel.KEY_RESTORED) == true)
 
     viewModel.onAmountChange("50000")
@@ -496,7 +496,7 @@ class AddEditTransactionViewModelTest {
     viewModel.save()
     advanceUntilIdle()
 
-    assertEquals("Transaction not found", viewModel.uiState.value.error)
+    assertEquals("Transaksi tidak ditemukan", viewModel.uiState.value.error)
     assertFalse(viewModel.saved.value)
     assertTrue(fakeTxDao.insertedTransactions.isEmpty())
     assertTrue(fakeTxDao.updatedTransactions.isEmpty())
@@ -633,11 +633,11 @@ class AddEditTransactionViewModelTest {
     advanceUntilIdle()
 
     vmNoCategory.save()
-    assertEquals("Enter an amount greater than zero", vmNoCategory.uiState.value.error)
+    assertEquals("Masukkan nominal lebih dari nol", vmNoCategory.uiState.value.error)
 
     vmNoCategory.onAmountChange("50000")
     vmNoCategory.save()
-    assertEquals("Select a category", vmNoCategory.uiState.value.error)
+    assertEquals("Pilih kategori terlebih dahulu", vmNoCategory.uiState.value.error)
 
     fakeCatDao.categoriesFlow.value = listOf(
       Category(id = 1L, name = "Gadgets", type = TransactionType.EXPENSE, color = 1L, icon = "devices")
@@ -647,7 +647,7 @@ class AddEditTransactionViewModelTest {
     vmNoCategory.onPaymentMethodChange(PaymentMethod.PAYLATER)
     vmNoCategory.onProviderChange("   ")
     vmNoCategory.save()
-    assertEquals("Enter a provider or debtor name", vmNoCategory.uiState.value.error)
+    assertEquals("Masukkan nama penyedia atau pihak terkait", vmNoCategory.uiState.value.error)
 
     assertFalse(vmNoCategory.saved.value)
     assertTrue(fakeTxDao.insertedTransactions.isEmpty())
@@ -727,5 +727,202 @@ class AddEditTransactionViewModelTest {
     assertEquals(1, insertCalls)
     assertEquals(1, suspendingDao.insertedTransactions.size)
     assertTrue(viewModel.saved.value)
+  }
+
+  @Test
+  fun defaultProvider_isEmptyString() = runTest(testDispatcher) {
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = FakeTransactionDao(),
+      categoryDao = FakeCategoryDao()
+    )
+    advanceUntilIdle()
+
+    assertEquals("", viewModel.uiState.value.provider)
+  }
+
+  @Test
+  fun onKeypadPress_handlesDigitsTripleZeroBackspaceClearAndDigitCap() = runTest(testDispatcher) {
+    val savedState = SavedStateHandle()
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = FakeTransactionDao(),
+      categoryDao = FakeCategoryDao(),
+      savedStateHandle = savedState
+    )
+    advanceUntilIdle()
+
+    // Leading zero and 000 on empty input stay empty
+    viewModel.onKeypadPress("0")
+    assertEquals("", viewModel.uiState.value.amountText)
+    viewModel.onKeypadPress("000")
+    assertEquals("", viewModel.uiState.value.amountText)
+
+    // Build 25000
+    viewModel.onKeypadPress("2")
+    viewModel.onKeypadPress("5")
+    viewModel.onKeypadPress("000")
+    assertEquals("25000", viewModel.uiState.value.amountText)
+    assertEquals("25000", savedState.get<String>(AddEditTransactionViewModel.KEY_AMOUNT))
+
+    // Backspace removes one digit
+    viewModel.onKeypadPress("BACKSPACE")
+    assertEquals("2500", viewModel.uiState.value.amountText)
+
+    // Clear resets to empty
+    viewModel.onKeypadPress("CLEAR")
+    assertEquals("", viewModel.uiState.value.amountText)
+
+    // Cap at MAX_AMOUNT_DIGITS (12)
+    repeat(15) { viewModel.onKeypadPress("9") }
+    assertEquals(12, viewModel.uiState.value.amountText.length)
+    viewModel.onKeypadPress("000")
+    assertEquals(12, viewModel.uiState.value.amountText.length)
+  }
+
+  @Test
+  fun advanceToStage2_validatesPositiveAmountAndPersistsStage() = runTest(testDispatcher) {
+    val savedState = SavedStateHandle()
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = FakeTransactionDao(),
+      categoryDao = FakeCategoryDao(),
+      savedStateHandle = savedState
+    )
+    advanceUntilIdle()
+
+    assertEquals(0, viewModel.uiState.value.stage)
+    viewModel.advanceToStage2()
+    assertEquals(0, viewModel.uiState.value.stage)
+    assertEquals("Masukkan nominal lebih dari nol", viewModel.uiState.value.error)
+
+    viewModel.onKeypadPress("5")
+    viewModel.onKeypadPress("000")
+    viewModel.advanceToStage2()
+
+    assertEquals(1, viewModel.uiState.value.stage)
+    assertEquals(null, viewModel.uiState.value.error)
+    assertEquals(1, savedState.get<Int>(AddEditTransactionViewModel.KEY_STAGE))
+
+    viewModel.goToStage(0)
+    assertEquals(0, viewModel.uiState.value.stage)
+    assertEquals(0, savedState.get<Int>(AddEditTransactionViewModel.KEY_STAGE))
+  }
+
+  @Test
+  fun selectCategoryAndSaveCash_insertsEmitsSaveResultAndGuardsDoubleTap() = runTest(testDispatcher) {
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    var insertCalls = 0
+    val suspendingDao = object : FakeTransactionDao() {
+      override suspend fun insert(transaction: Transaction): Long {
+        insertCalls++
+        started.complete(Unit)
+        release.await()
+        return super.insert(transaction)
+      }
+    }
+    val fakeCatDao = FakeCategoryDao().apply {
+      categoriesFlow.value = listOf(
+        Category(id = 7L, name = "Makanan", type = TransactionType.EXPENSE, color = 1L, icon = "restaurant")
+      )
+    }
+
+    val viewModel = AddEditTransactionViewModel(
+      transactionDao = suspendingDao,
+      categoryDao = fakeCatDao
+    )
+    advanceUntilIdle()
+
+    viewModel.onKeypadPress("4")
+    viewModel.onKeypadPress("5")
+    viewModel.onKeypadPress("000")
+    viewModel.onNoteChange("Nasi Padang")
+
+    viewModel.selectCategoryAndSaveCash(7L)
+    started.await()
+    viewModel.selectCategoryAndSaveCash(7L)
+    release.complete(Unit)
+    advanceUntilIdle()
+
+    assertEquals(1, insertCalls)
+    assertTrue(viewModel.saved.value)
+    assertEquals(
+      SaveResult.TransactionSaved(
+        id = 1L,
+        amount = 45_000L,
+        categoryName = "Makanan",
+        isEdit = false
+      ),
+      viewModel.saveResult.value
+    )
+    val inserted = suspendingDao.insertedTransactions.single()
+    assertEquals(7L, inserted.categoryId)
+    assertEquals(45_000L, inserted.amount)
+    assertEquals("Nasi Padang", inserted.note)
+
+    viewModel.consumeSaveResult()
+    assertEquals(null, viewModel.saveResult.value)
+  }
+
+  @Test
+  fun save_emitsSaveResultForEditAndDebt() = runTest(testDispatcher) {
+    val fakeTxDao = FakeTransactionDao().apply {
+      currentTransaction = Transaction(
+        id = 15L,
+        amount = 20_000L,
+        type = TransactionType.EXPENSE,
+        categoryId = 3L,
+        date = 20_000L,
+        note = "Kopi"
+      )
+    }
+    val fakeCatDao = FakeCategoryDao().apply {
+      categoriesFlow.value = listOf(
+        Category(id = 3L, name = "Minuman", type = TransactionType.EXPENSE, color = 1L, icon = "restaurant")
+      )
+    }
+
+    val editVm = AddEditTransactionViewModel(
+      transactionDao = fakeTxDao,
+      categoryDao = fakeCatDao,
+      transactionId = 15L
+    )
+    advanceUntilIdle()
+
+    editVm.onAmountChange("35000")
+    editVm.save()
+    advanceUntilIdle()
+
+    assertEquals(
+      SaveResult.TransactionSaved(
+        id = 15L,
+        amount = 35_000L,
+        categoryName = "Minuman",
+        isEdit = true
+      ),
+      editVm.saveResult.value
+    )
+
+    val fakeDebtDao = FakeDebtDao()
+    val debtVm = AddEditTransactionViewModel(
+      transactionDao = FakeTransactionDao(),
+      categoryDao = fakeCatDao,
+      debtDao = fakeDebtDao
+    )
+    advanceUntilIdle()
+
+    debtVm.onModeSelected(TransactionType.EXPENSE, PaymentMethod.PAYLATER)
+    debtVm.onAmountChange("120000")
+    debtVm.onProviderChange("SPaylater")
+    debtVm.save()
+    advanceUntilIdle()
+
+    assertEquals(
+      SaveResult.DebtSaved(
+        id = 1L,
+        amount = 120_000L,
+        provider = "SPaylater",
+        debtType = DebtType.BORROWED
+      ),
+      debtVm.saveResult.value
+    )
   }
 }

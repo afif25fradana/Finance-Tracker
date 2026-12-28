@@ -3,8 +3,9 @@ package com.financetracker.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -19,12 +20,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.financetracker.app.ui.theme.LocalFinanceColors
+import com.financetracker.app.ui.theme.resolveCategoryContainer
+import com.financetracker.app.ui.theme.resolveCategoryTone
 
-private val DEFAULT_CATEGORY_ICON: ImageVector = Icons.Default.ShoppingCart
+val CATEGORY_ICON_KEYS: List<String> = listOf(
+  "payments",
+  "home",
+  "shopping_cart",
+  "restaurant",
+  "directions_car",
+  "movie",
+  "bolt",
+  "devices",
+  "medical_services"
+)
+
+private val DEFAULT_CATEGORY_ICON: ImageVector = Icons.AutoMirrored.Filled.Label
 
 fun iconKeyToVector(key: String): ImageVector = when (key) {
   "payments" -> Icons.Default.Payments
@@ -36,6 +51,7 @@ fun iconKeyToVector(key: String): ImageVector = when (key) {
   "bolt" -> Icons.Default.Bolt
   "devices" -> Icons.Default.Devices
   "medical_services" -> Icons.Default.MedicalServices
+  "category" -> DEFAULT_CATEGORY_ICON
   else -> DEFAULT_CATEGORY_ICON
 }
 
@@ -46,18 +62,37 @@ fun CategoryIconTile(
   containerSize: Dp = 20.dp,
   modifier: Modifier = Modifier
 ) {
+  val isDark = LocalFinanceColors.current.isDark
+  val tone = resolveCategoryTone(colorArgb, isDark)
+  val container = resolveCategoryContainer(colorArgb, isDark)
+
   Box(
     modifier = modifier
       .size(containerSize)
-      .clip(RoundedCornerShape(containerSize * 0.3f))
-      .background(Color(colorArgb).copy(alpha = 0.18f)),
+      .clip(CircleShape)
+      .background(container),
     contentAlignment = Alignment.Center
   ) {
     Icon(
       imageVector = iconKeyToVector(iconKey),
       contentDescription = null,
-      tint = Color(colorArgb),
-      modifier = Modifier.size(containerSize * 0.62f)
+      tint = tone,
+      modifier = Modifier.size(containerSize * 0.52f)
     )
   }
+}
+
+@Composable
+fun CategoryIconBadge(
+  iconKey: String,
+  colorArgb: Long,
+  size: Dp = 40.dp,
+  modifier: Modifier = Modifier
+) {
+  CategoryIconTile(
+    iconKey = iconKey,
+    colorArgb = colorArgb,
+    containerSize = size,
+    modifier = modifier
+  )
 }

@@ -2,6 +2,7 @@ package com.financetracker.app.ui.categories
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,17 +20,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,20 +44,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -60,19 +63,16 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.financetracker.app.data.AppDatabase
 import com.financetracker.app.data.entity.Category
 import com.financetracker.app.data.entity.TransactionType
+import com.financetracker.app.ui.components.CATEGORY_ICON_KEYS
 import com.financetracker.app.ui.components.CategoryChip
-import com.financetracker.app.ui.components.CategoryIconTile
+import com.financetracker.app.ui.components.CategoryIconBadge
 import com.financetracker.app.ui.components.EmptyState
 import com.financetracker.app.ui.components.MAX_CATEGORY_NAME_LENGTH
 import com.financetracker.app.ui.components.TypeToggle
-import com.financetracker.app.ui.theme.SignalNegative
-import com.financetracker.app.ui.theme.SignalPositive
-import com.financetracker.app.ui.theme.TermBg
-import com.financetracker.app.ui.theme.TermBorder
-import com.financetracker.app.ui.theme.TermMuted
-import com.financetracker.app.ui.theme.TermPanel
-import com.financetracker.app.ui.theme.TermPanelAlt
-import com.financetracker.app.ui.theme.TermText
+import com.financetracker.app.ui.components.iconKeyToVector
+import com.financetracker.app.ui.theme.LocalFinanceColors
+import com.financetracker.app.ui.theme.resolveCategoryTone
+import com.financetracker.app.ui.theme.tabular
 
 private val CATEGORY_PALETTE = listOf(
   0xFF1B5543, 0xFF276A54, 0xFF266B77, 0xFF3761A5, 0xFF4245B3,
@@ -101,15 +101,17 @@ fun CategoriesRoute() {
   )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoriesScreen(
   state: CategoriesUiState,
-  onAdd: (String, TransactionType, Long) -> Unit,
+  onAdd: (String, TransactionType, Long, String) -> Unit,
   onUpdate: (Category) -> Unit,
   onDelete: (Category, Long?) -> Unit,
   onClearError: () -> Unit
 ) {
+  val colorScheme = MaterialTheme.colorScheme
+  val financeColors = LocalFinanceColors.current
+
   var adding by rememberSaveable { mutableStateOf(false) }
   var editingCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
   val editing = editingCategoryId?.let { id ->
@@ -123,38 +125,45 @@ private fun CategoriesScreen(
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
-      .background(TermBg),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp)
+      .background(colorScheme.background),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp)
   ) {
-    item {
+    item(key = "header") {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(bottom = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
-          text = "Categories",
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = TermText
+          text = "Kategori",
+          style = MaterialTheme.typography.headlineMedium,
+          color = colorScheme.onBackground
         )
         Surface(
-          shape = RoundedCornerShape(2.dp),
-          color = TermText,
-          modifier = Modifier.clickable { adding = true }
+          shape = RoundedCornerShape(999.dp),
+          color = colorScheme.primary,
+          modifier = Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button) { adding = true }
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = TermBg, modifier = Modifier.size(12.dp))
-            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription = null,
+              tint = colorScheme.onPrimary,
+              modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "Add Category",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              color = TermBg
+              text = "Tambah",
+              style = MaterialTheme.typography.labelLarge,
+              color = colorScheme.onPrimary
             )
           }
         }
@@ -162,21 +171,29 @@ private fun CategoriesScreen(
     }
 
     if (state.expense.isEmpty() && state.income.isEmpty()) {
-      item {
+      item(key = "empty") {
         EmptyState(
-          message = "No categories yet",
-          cta = "Tap + to create one"
+          message = "Belum ada kategori",
+          cta = "Buat kategori pengeluaran atau pemasukan untuk mengelompokkan catatan keuangan Anda.",
+          icon = Icons.Outlined.Category,
+          actionLabel = "Tambah kategori",
+          onAction = { adding = true }
         )
       }
     }
 
     if (state.expense.isNotEmpty()) {
-      item {
-        CategorySectionHeader(label = "Expense")
+      item(key = "expense_header") {
+        CategorySectionHeader(
+          label = "Pengeluaran",
+          count = state.expense.size,
+          showTopDivider = false
+        )
       }
-      items(state.expense, key = { it.category.id }) { row ->
+      itemsIndexed(state.expense, key = { _, row -> row.category.id }) { index, row ->
         CategoryRowItem(
           row = row,
+          showDivider = index < state.expense.lastIndex,
           onEdit = { editingCategoryId = row.category.id },
           onDelete = { deleteTargetCategoryId = row.category.id }
         )
@@ -184,12 +201,17 @@ private fun CategoriesScreen(
     }
 
     if (state.income.isNotEmpty()) {
-      item {
-        CategorySectionHeader(label = "Income")
+      item(key = "income_header") {
+        CategorySectionHeader(
+          label = "Pemasukan",
+          count = state.income.size,
+          showTopDivider = state.expense.isNotEmpty()
+        )
       }
-      items(state.income, key = { it.category.id }) { row ->
+      itemsIndexed(state.income, key = { _, row -> row.category.id }) { index, row ->
         CategoryRowItem(
           row = row,
+          showDivider = index < state.income.lastIndex,
           onEdit = { editingCategoryId = row.category.id },
           onDelete = { deleteTargetCategoryId = row.category.id }
         )
@@ -205,11 +227,11 @@ private fun CategoriesScreen(
         adding = false
         editingCategoryId = null
       },
-      onSave = { name, type, color ->
+      onSave = { name, type, color, icon ->
         if (editing != null) {
-          onUpdate(editing.copy(name = name, color = color))
+          onUpdate(editing.copy(name = name, color = color, icon = icon))
         } else {
-          onAdd(name, type, color)
+          onAdd(name, type, color, icon)
         }
         adding = false
         editingCategoryId = null
@@ -221,6 +243,7 @@ private fun CategoriesScreen(
   if (target != null) {
     val sameType = if (target.category.type == TransactionType.EXPENSE) state.expense else state.income
     val others = sameType.filter { it.category.id != target.category.id }
+    val referenceSummary = formatReferenceBreakdown(target)
     when {
       target.totalReferences == 0 -> ConfirmDeleteDialog(
         categoryName = target.category.name,
@@ -235,14 +258,14 @@ private fun CategoriesScreen(
 
       others.isEmpty() -> BlockedDeleteDialog(
         categoryName = target.category.name,
-        referenceCount = target.totalReferences,
+        referenceSummary = referenceSummary,
         typeLabel = typeLabel(target.category.type),
         onDismiss = { deleteTargetCategoryId = null }
       )
 
       else -> ReassignDeleteDialog(
         categoryName = target.category.name,
-        referenceCount = target.totalReferences,
+        referenceSummary = referenceSummary,
         targets = others.map { it.category },
         onDismiss = { deleteTargetCategoryId = null },
         onConfirm = { newId ->
@@ -256,16 +279,31 @@ private fun CategoriesScreen(
   if (state.errorMessage != null) {
     AlertDialog(
       onDismissRequest = onClearError,
-      containerColor = TermPanel,
-      titleContentColor = SignalNegative,
-      textContentColor = TermMuted,
+      shape = RoundedCornerShape(24.dp),
+      containerColor = colorScheme.surface,
+      titleContentColor = financeColors.expense,
+      textContentColor = colorScheme.onSurfaceVariant,
       confirmButton = {
         TextButton(onClick = onClearError) {
-          Text("OK", color = TermText)
+          Text(
+            text = "OK",
+            style = MaterialTheme.typography.labelLarge,
+            color = colorScheme.primary
+          )
         }
       },
-      title = { Text("Operation Failed") },
-      text = { Text(state.errorMessage) }
+      title = {
+        Text(
+          text = "Operasi gagal",
+          style = MaterialTheme.typography.titleLarge
+        )
+      },
+      text = {
+        Text(
+          text = state.errorMessage,
+          style = MaterialTheme.typography.bodyMedium
+        )
+      }
     )
   }
 }
@@ -279,73 +317,148 @@ internal fun sameTypeNames(state: CategoriesUiState, type: TransactionType, excl
 }
 
 private fun typeLabel(type: TransactionType): String =
-  if (type == TransactionType.EXPENSE) "expense" else "income"
+  if (type == TransactionType.EXPENSE) "pengeluaran" else "pemasukan"
+
+private fun formatReferenceBreakdown(row: CategoryRow): String {
+  val parts = buildList {
+    if (row.transactionCount > 0) add("${row.transactionCount} transaksi")
+    if (row.recurringCount > 0) add("${row.recurringCount} pengingat")
+    if (row.debtCount > 0) add("${row.debtCount} kewajiban")
+  }
+  return when (parts.size) {
+    0 -> "0 data"
+    1 -> parts[0]
+    2 -> "${parts[0]} dan ${parts[1]}"
+    else -> "${parts[0]}, ${parts[1]}, dan ${parts[2]}"
+  }
+}
+
+private fun formatRowUsage(row: CategoryRow): String {
+  val usage = if (row.totalReferences > 0) {
+    listOfNotNull(
+      row.transactionCount.takeIf { it > 0 }?.let { "$it transaksi" },
+      row.recurringCount.takeIf { it > 0 }?.let { "$it pengingat" },
+      row.debtCount.takeIf { it > 0 }?.let { "$it kewajiban" }
+    ).joinToString(" · ")
+  } else {
+    "Belum digunakan"
+  }
+  return if (row.isDefault) "Bawaan · $usage" else usage
+}
+
+private fun iconKeyContentDescription(key: String): String = when (key) {
+  "payments" -> "Ikon gaji dan pembayaran"
+  "home" -> "Ikon rumah dan hunian"
+  "shopping_cart" -> "Ikon belanja"
+  "restaurant" -> "Ikon makanan dan minuman"
+  "directions_car" -> "Ikon transportasi"
+  "movie" -> "Ikon hiburan"
+  "bolt" -> "Ikon listrik dan tagihan"
+  "devices" -> "Ikon teknologi dan langganan"
+  "medical_services" -> "Ikon kesehatan"
+  else -> "Ikon kategori"
+}
 
 @Composable
-private fun CategorySectionHeader(label: String) {
-  Text(
-    text = label,
-    style = MaterialTheme.typography.labelSmall,
-    fontWeight = FontWeight.Bold,
-    color = TermMuted,
-    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
-  )
+private fun CategorySectionHeader(
+  label: String,
+  count: Int,
+  showTopDivider: Boolean
+) {
+  val colorScheme = MaterialTheme.colorScheme
+  val financeColors = LocalFinanceColors.current
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    if (showTopDivider) {
+      HorizontalDivider(
+        modifier = Modifier.padding(top = 18.dp, bottom = 16.dp),
+        thickness = 1.dp,
+        color = financeColors.divider
+      )
+    }
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(bottom = 6.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.titleMedium,
+        color = colorScheme.onBackground
+      )
+      Text(
+        text = "$count kategori",
+        style = MaterialTheme.typography.labelMedium.tabular(),
+        color = colorScheme.onSurfaceVariant
+      )
+    }
+  }
 }
 
 @Composable
 private fun CategoryRowItem(
   row: CategoryRow,
+  showDivider: Boolean,
   onEdit: () -> Unit,
   onDelete: () -> Unit
 ) {
-  Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(2.dp),
-    color = TermPanel,
-    border = BorderStroke(1.dp, TermBorder)
-  ) {
+  val colorScheme = MaterialTheme.colorScheme
+  val financeColors = LocalFinanceColors.current
+
+  Column(modifier = Modifier.fillMaxWidth()) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 8.dp),
+        .padding(vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
-      CategoryIconTile(
+      CategoryIconBadge(
         iconKey = row.category.icon,
         colorArgb = row.category.color,
-        containerSize = 16.dp
+        size = 40.dp
       )
-      Spacer(modifier = Modifier.width(10.dp))
+      Spacer(modifier = Modifier.width(12.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = row.category.name,
-          style = MaterialTheme.typography.bodySmall,
-          fontWeight = FontWeight.Bold,
-          color = TermText
+          style = MaterialTheme.typography.titleSmall,
+          color = colorScheme.onBackground,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
-        val usage = if (row.transactionCount > 0) "${row.transactionCount} transactions" else "no transactions yet"
         Text(
-          text = if (row.isDefault) "default · $usage" else usage,
-          style = MaterialTheme.typography.labelSmall,
-          color = TermMuted
+          text = formatRowUsage(row),
+          style = MaterialTheme.typography.bodySmall.tabular(),
+          color = colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
       }
       IconButton(onClick = onEdit) {
         Icon(
-          imageVector = Icons.Default.Edit,
-          contentDescription = "Edit",
-          tint = TermMuted,
-          modifier = Modifier.size(14.dp)
+          imageVector = Icons.Outlined.Edit,
+          contentDescription = "Edit ${row.category.name}",
+          tint = colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(20.dp)
         )
       }
       IconButton(onClick = onDelete) {
         Icon(
-          imageVector = Icons.Default.Delete,
-          contentDescription = "Delete",
-          tint = SignalNegative,
-          modifier = Modifier.size(14.dp)
+          imageVector = Icons.Outlined.Delete,
+          contentDescription = "Hapus ${row.category.name}",
+          tint = financeColors.expense,
+          modifier = Modifier.size(20.dp)
         )
       }
+    }
+    if (showDivider) {
+      HorizontalDivider(
+        modifier = Modifier.padding(start = 52.dp),
+        thickness = 1.dp,
+        color = financeColors.divider
+      )
     }
   }
 }
@@ -356,124 +469,226 @@ private fun AddEditCategoryDialog(
   editing: Category?,
   existingNamesForType: (TransactionType) -> Set<String>,
   onDismiss: () -> Unit,
-  onSave: (String, TransactionType, Long) -> Unit
+  onSave: (String, TransactionType, Long, String) -> Unit
 ) {
+  val colorScheme = MaterialTheme.colorScheme
+  val financeColors = LocalFinanceColors.current
+
   val isEditing = editing != null
   val fixedType = editing?.type
   var nameInput by rememberSaveable { mutableStateOf(editing?.name ?: "") }
   var typeInput by rememberSaveable { mutableStateOf(editing?.type ?: TransactionType.EXPENSE) }
   var colorInput by rememberSaveable { mutableStateOf(editing?.color ?: CATEGORY_PALETTE.first()) }
+  var iconInput by rememberSaveable {
+    mutableStateOf(editing?.icon ?: CATEGORY_ICON_KEYS.first())
+  }
   var error by rememberSaveable { mutableStateOf<String?>(null) }
 
   fun attemptSave() {
     val name = nameInput.trim().take(MAX_CATEGORY_NAME_LENGTH)
     val existingNames = existingNamesForType(typeInput)
     when {
-      name.isEmpty() -> error = "Name is required"
-      name.lowercase() in existingNames -> error = "An ${typeLabel(typeInput)} category with this name already exists"
-      else -> onSave(name, typeInput, colorInput)
+      name.isEmpty() -> error = "Nama kategori wajib diisi"
+      name.lowercase() in existingNames ->
+        error = "Kategori ${typeLabel(typeInput)} dengan nama ini sudah ada"
+      else -> onSave(name, typeInput, colorInput, iconInput)
     }
   }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = TermPanel,
-    titleContentColor = TermText,
-    textContentColor = TermMuted,
+    shape = RoundedCornerShape(24.dp),
+    containerColor = colorScheme.surface,
+    titleContentColor = colorScheme.onBackground,
+    textContentColor = colorScheme.onSurfaceVariant,
     confirmButton = {
       TextButton(onClick = ::attemptSave) {
-        Text("Save", color = SignalPositive, fontWeight = FontWeight.Bold)
+        Text(
+          text = "Simpan",
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.primary
+        )
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text("Cancel", color = TermMuted)
+        Text(
+          text = "Batal",
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.onSurfaceVariant
+        )
       }
     },
     title = {
       Text(
-        text = if (isEditing) "Edit Category" else "New Category",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = TermText
+        text = if (isEditing) "Edit kategori" else "Kategori baru",
+        style = MaterialTheme.typography.titleLarge,
+        color = colorScheme.onBackground
       )
     },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        Text(text = "Name", style = MaterialTheme.typography.labelSmall, color = TermMuted)
-        Surface(
-          shape = RoundedCornerShape(2.dp),
-          color = TermPanelAlt,
-          border = BorderStroke(1.dp, TermBorder),
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          BasicTextField(
-            value = nameInput,
-            onValueChange = {
-              nameInput = it.take(MAX_CATEGORY_NAME_LENGTH)
-              error = null
-            },
-            textStyle = TextStyle(
-              fontFamily = FontFamily.Monospace,
-              fontSize = 13.sp,
-              color = TermText
-            ),
-            cursorBrush = SolidColor(SignalPositive),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-            singleLine = true,
-            modifier = Modifier.padding(8.dp)
-          )
-        }
-
-        if (isEditing) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
-            text = "${typeLabel(fixedType!!).replaceFirstChar { it.uppercase() }} category",
-            style = MaterialTheme.typography.labelSmall,
-            color = TermMuted
+            text = "Nama kategori",
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.onSurfaceVariant
           )
-        } else {
-          Text(text = "Type", style = MaterialTheme.typography.labelSmall, color = TermMuted)
-          TypeToggle(
-            selected = typeInput,
-            onSelected = {
-              typeInput = it
-              error = null
-            }
-          )
-        }
-
-        Text(text = "Color", style = MaterialTheme.typography.labelSmall, color = TermMuted)
-        FlowRow(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          CATEGORY_PALETTE.forEach { colorLong ->
-            val selected = colorInput == colorLong
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = colorScheme.background,
+            border = BorderStroke(1.dp, colorScheme.outline),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+          ) {
             Box(
               modifier = Modifier
-                .size(48.dp)
-                .clickable {
-                  colorInput = colorLong
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+              contentAlignment = Alignment.CenterStart
+            ) {
+              BasicTextField(
+                value = nameInput,
+                onValueChange = {
+                  nameInput = it.take(MAX_CATEGORY_NAME_LENGTH)
                   error = null
                 },
-              contentAlignment = Alignment.Center
-            ) {
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                  color = colorScheme.onBackground
+                ),
+                cursorBrush = SolidColor(colorScheme.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { innerTextField ->
+                  if (nameInput.isEmpty()) {
+                    Text(
+                      text = "Contoh: Langganan",
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = colorScheme.onSurfaceVariant
+                    )
+                  }
+                  innerTextField()
+                }
+              )
+            }
+          }
+        }
+
+        if (isEditing && fixedType != null) {
+          Text(
+            text = "Tipe: Kategori ${typeLabel(fixedType)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.onSurfaceVariant
+          )
+        } else {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              text = "Tipe",
+              style = MaterialTheme.typography.labelMedium,
+              color = colorScheme.onSurfaceVariant
+            )
+            TypeToggle(
+              selected = typeInput,
+              onSelected = {
+                typeInput = it
+                error = null
+              }
+            )
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Warna",
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.onSurfaceVariant
+          )
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            CATEGORY_PALETTE.forEach { colorLong ->
+              val selected = colorInput == colorLong
+              val swatchColor = resolveCategoryTone(colorLong, financeColors.isDark)
+              Box(
+                modifier = Modifier
+                  .size(44.dp)
+                  .clip(CircleShape)
+                  .clickable(role = Role.RadioButton) {
+                    colorInput = colorLong
+                    error = null
+                  },
+                contentAlignment = Alignment.Center
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .then(
+                      if (selected) {
+                        Modifier.border(2.5.dp, colorScheme.onBackground, CircleShape)
+                      } else {
+                        Modifier
+                      }
+                    ),
+                  contentAlignment = Alignment.Center
+                ) {
+                  if (selected) {
+                    Icon(
+                      imageVector = Icons.Default.Check,
+                      contentDescription = "Warna dipilih",
+                      tint = if (financeColors.isDark) colorScheme.background else Color.White,
+                      modifier = Modifier.size(16.dp)
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Ikon",
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.onSurfaceVariant
+          )
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            CATEGORY_ICON_KEYS.forEach { key ->
+              val selected = iconInput == key
               Surface(
-                shape = RoundedCornerShape(1.dp),
-                color = if (selected) TermPanelAlt else TermBg,
-                border = BorderStroke(1.dp, if (selected) SignalPositive else TermBorder),
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier
+                  .size(44.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .clickable(role = Role.RadioButton) {
+                    iconInput = key
+                    error = null
+                  },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainer,
+                border = BorderStroke(
+                  width = if (selected) 2.dp else 1.dp,
+                  color = if (selected) colorScheme.primary else financeColors.cardOutline
+                )
               ) {
                 Box(contentAlignment = Alignment.Center) {
-                  Surface(
-                    shape = RoundedCornerShape(1.dp),
-                    color = Color(colorLong),
-                    modifier = Modifier.size(12.dp)
-                  ) {}
+                  Icon(
+                    imageVector = iconKeyToVector(key),
+                    contentDescription = iconKeyContentDescription(key),
+                    tint = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                  )
                 }
               }
             }
@@ -481,10 +696,11 @@ private fun AddEditCategoryDialog(
         }
 
         if (error != null) {
+          Spacer(modifier = Modifier.height(2.dp))
           Text(
             text = error.orEmpty(),
             style = MaterialTheme.typography.bodySmall,
-            color = SignalNegative
+            color = financeColors.expense
           )
         }
       }
@@ -500,29 +716,50 @@ private fun ConfirmDeleteDialog(
   onDismiss: () -> Unit,
   onConfirm: () -> Unit
 ) {
+  val colorScheme = MaterialTheme.colorScheme
+  val financeColors = LocalFinanceColors.current
+
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = TermPanel,
-    titleContentColor = TermText,
-    textContentColor = TermMuted,
+    shape = RoundedCornerShape(24.dp),
+    containerColor = colorScheme.surface,
+    titleContentColor = colorScheme.onBackground,
+    textContentColor = colorScheme.onSurfaceVariant,
     confirmButton = {
       TextButton(onClick = onConfirm) {
-        Text("Delete", color = SignalNegative, fontWeight = FontWeight.Bold)
+        Text(
+          text = "Hapus",
+          style = MaterialTheme.typography.labelLarge,
+          color = financeColors.expense
+        )
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text("Cancel", color = TermMuted)
+        Text(
+          text = "Batal",
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.onSurfaceVariant
+        )
       }
     },
-    title = { Text("Delete category?") },
+    title = {
+      Text(
+        text = "Hapus kategori?",
+        style = MaterialTheme.typography.titleLarge
+      )
+    },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Delete \"$categoryName\"? This cannot be undone.")
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "Hapus \"$categoryName\"? Tindakan ini tidak dapat dibatalkan.",
+          style = MaterialTheme.typography.bodyMedium
+        )
         if (isLastOfType) {
           Text(
-            text = "This is your last $typeLabel category. Add Transaction will show no $typeLabel categories until you add one.",
-            color = SignalNegative
+            text = "Ini adalah kategori $typeLabel terakhir Anda. Halaman tambah transaksi tidak akan menampilkan kategori $typeLabel hingga Anda menambahkannya.",
+            style = MaterialTheme.typography.bodySmall,
+            color = financeColors.expense
           )
         }
       }
@@ -533,25 +770,37 @@ private fun ConfirmDeleteDialog(
 @Composable
 private fun BlockedDeleteDialog(
   categoryName: String,
-  referenceCount: Int,
+  referenceSummary: String,
   typeLabel: String,
   onDismiss: () -> Unit
 ) {
+  val colorScheme = MaterialTheme.colorScheme
+
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = TermPanel,
-    titleContentColor = TermText,
-    textContentColor = TermMuted,
+    shape = RoundedCornerShape(24.dp),
+    containerColor = colorScheme.surface,
+    titleContentColor = colorScheme.onBackground,
+    textContentColor = colorScheme.onSurfaceVariant,
     confirmButton = {
       TextButton(onClick = onDismiss) {
-        Text("OK", color = TermMuted)
+        Text(
+          text = "OK",
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.primary
+        )
       }
     },
-    title = { Text("Can't delete category") },
+    title = {
+      Text(
+        text = "Tidak dapat menghapus kategori",
+        style = MaterialTheme.typography.titleLarge
+      )
+    },
     text = {
       Text(
-        "Delete \"$categoryName\"? It is your only $typeLabel category and $referenceCount transaction(s) use it. " +
-          "Add another $typeLabel category first, then delete this one."
+        text = "\"$categoryName\" adalah satu-satunya kategori $typeLabel dan masih digunakan oleh $referenceSummary. Tambah kategori $typeLabel lain terlebih dahulu, lalu hapus kategori ini.",
+        style = MaterialTheme.typography.bodyMedium
       )
     }
   )
@@ -561,44 +810,64 @@ private fun BlockedDeleteDialog(
 @Composable
 private fun ReassignDeleteDialog(
   categoryName: String,
-  referenceCount: Int,
+  referenceSummary: String,
   targets: List<Category>,
   onDismiss: () -> Unit,
   onConfirm: (Long) -> Unit
 ) {
+  val colorScheme = MaterialTheme.colorScheme
+  val financeColors = LocalFinanceColors.current
   var selectedId by rememberSaveable { mutableStateOf(targets.first().id) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = TermPanel,
-    titleContentColor = TermText,
-    textContentColor = TermMuted,
+    shape = RoundedCornerShape(24.dp),
+    containerColor = colorScheme.surface,
+    titleContentColor = colorScheme.onBackground,
+    textContentColor = colorScheme.onSurfaceVariant,
     confirmButton = {
       TextButton(onClick = { onConfirm(selectedId) }) {
-        Text("Reassign & Delete", color = SignalNegative, fontWeight = FontWeight.Bold)
+        Text(
+          text = "Pindahkan dan hapus",
+          style = MaterialTheme.typography.labelLarge,
+          color = financeColors.expense
+        )
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text("Cancel", color = TermMuted)
+        Text(
+          text = "Batal",
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.onSurfaceVariant
+        )
       }
     },
-    title = { Text("Move transactions?") },
+    title = {
+      Text(
+        text = "Pindahkan data kategori?",
+        style = MaterialTheme.typography.titleLarge
+      )
+    },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$referenceCount transaction(s) use \"$categoryName\". Move them to:")
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "\"$categoryName\" masih digunakan oleh $referenceSummary. Pilih kategori pengganti sebelum menghapus:",
+          style = MaterialTheme.typography.bodyMedium
+        )
         FlowRow(
           modifier = Modifier
-            .heightIn(max = 160.dp)
+            .heightIn(max = 180.dp)
             .verticalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp)
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
           targets.forEach { cat ->
             CategoryChip(
               category = cat,
               selected = cat.id == selectedId,
-              selectedBorderColor = SignalNegative,
+              selectedBorderColor = colorScheme.primary,
+              showIcon = true,
               onClick = { selectedId = cat.id }
             )
           }

@@ -175,6 +175,35 @@ class SavedStateRestorationTest {
   }
 
   @Test
+  fun addEditTransactionViewModel_persistsAndRestoresStageFromSavedStateHandle() = runTest(testDispatcher) {
+    val savedState = SavedStateHandle()
+    val initialVm = AddEditTransactionViewModel(
+      transactionDao = DummyTransactionDao(),
+      categoryDao = DummyCategoryDao(),
+      savedStateHandle = savedState
+    )
+    advanceUntilIdle()
+
+    initialVm.onKeypadPress("5")
+    initialVm.onKeypadPress("000")
+    initialVm.advanceToStage2()
+
+    assertEquals(1, initialVm.uiState.value.stage)
+    assertEquals(1, savedState.get<Int>(AddEditTransactionViewModel.KEY_STAGE))
+
+    val restoredVm = AddEditTransactionViewModel(
+      transactionDao = DummyTransactionDao(),
+      categoryDao = DummyCategoryDao(),
+      savedStateHandle = savedState
+    )
+    advanceUntilIdle()
+
+    assertEquals(1, restoredVm.uiState.value.stage)
+    assertEquals("5000", restoredVm.uiState.value.amountText)
+    assertEquals("", restoredVm.uiState.value.provider)
+  }
+
+  @Test
   fun historyViewModel_restoresStateFromSavedStateHandle() = runTest(testDispatcher) {
     val savedState = SavedStateHandle(
       mapOf(

@@ -81,7 +81,7 @@ class ExportViewModelTest {
     advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.isError)
-    assertEquals("From date must be on or before To date.", viewModel.uiState.value.message)
+    assertEquals("Tanggal mulai harus sama dengan atau sebelum tanggal akhir.", viewModel.uiState.value.message)
     assertEquals(null, txDao.lastFrom)
   }
 
@@ -128,7 +128,7 @@ class ExportViewModelTest {
     val state = viewModel.uiState.value
 
     assertFalse(state.isError)
-    assertEquals("Exported 2 transactions.", state.message)
+    assertEquals("Berhasil mengekspor 2 transaksi.", state.message)
 
     val written = outStream.toString(Charsets.UTF_8.name())
     assertTrue(written.startsWith("Date,Amount,Category,Type,Note"))
@@ -158,7 +158,7 @@ class ExportViewModelTest {
     val state = viewModel.uiState.value
 
     assertFalse(state.isError)
-    assertEquals("Exported 1 transaction.", state.message)
+    assertEquals("Berhasil mengekspor 1 transaksi.", state.message)
 
     val written = outStream.toString(Charsets.UTF_8.name())
     assertTrue(written.trim().startsWith("["))
@@ -182,7 +182,7 @@ class ExportViewModelTest {
 
     assertTrue(state.isError)
     assertNotNull(state.message)
-    assertEquals("Export failed. Could not write to destination.", state.message)
+    assertEquals("Ekspor gagal. Tidak dapat menulis ke file tujuan.", state.message)
   }
 
   @Test
@@ -200,7 +200,7 @@ class ExportViewModelTest {
     val state = viewModel.uiState.value
 
     assertTrue(state.isError)
-    assertEquals("Export failed. Could not open destination file.", state.message)
+    assertEquals("Ekspor gagal. Tidak dapat membuka file tujuan.", state.message)
   }
 
   @Test
@@ -227,7 +227,7 @@ class ExportViewModelTest {
     val state = viewModel.uiState.value
 
     assertTrue(state.isError)
-    assertEquals("Export failed. Could not read transactions.", state.message)
+    assertEquals("Ekspor gagal. Tidak dapat membaca data transaksi.", state.message)
   }
 
   @Test
@@ -240,7 +240,7 @@ class ExportViewModelTest {
 
     assertFalse(valid)
     assertTrue(viewModel.uiState.value.isError)
-    assertEquals("From date must be on or before To date.", viewModel.uiState.value.message)
+    assertEquals("Tanggal mulai harus sama dengan atau sebelum tanggal akhir.", viewModel.uiState.value.message)
   }
 
   @Test
@@ -327,5 +327,29 @@ class ExportViewModelTest {
     advanceUntilIdle()
 
     assertFalse(viewModel.uiState.value.isExporting)
+  }
+
+  @Test
+  fun refreshCount_updatesMatchedCountForValidRangeAndZeroesInvalidRange() = runTest(testDispatcher) {
+    val rows = listOf(
+      TransactionExport(20000L, 50_000L, TransactionType.EXPENSE, "Belanja Harian", "Sayur"),
+      TransactionExport(20001L, 75_000L, TransactionType.EXPENSE, "Makan & Minum", "Kopi")
+    )
+    val txDao = FakeTransactionDao(rows)
+    val savedState = SavedStateHandle()
+    val viewModel = ExportViewModel(dummyContext, txDao, savedState, ioDispatcher = testDispatcher)
+
+    viewModel.onRangeChange(20000L, 20010L)
+    assertEquals(20000L, savedState.get<Long>("export_from"))
+    assertEquals(20010L, savedState.get<Long>("export_to"))
+
+    viewModel.refreshCount()
+    advanceUntilIdle()
+    assertEquals(2, viewModel.uiState.value.matchedCount)
+
+    viewModel.onRangeChange(20020L, 20010L)
+    viewModel.refreshCount()
+    advanceUntilIdle()
+    assertEquals(0, viewModel.uiState.value.matchedCount)
   }
 }

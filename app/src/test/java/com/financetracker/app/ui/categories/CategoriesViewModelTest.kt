@@ -92,8 +92,9 @@ class CategoriesViewModelTest {
     val errorMessage = viewModel.uiState.value.errorMessage
     assertNotNull("Expected errorMessage to be set when delete fails with SQLiteConstraintException", errorMessage)
     assertTrue("Error message should mention category name", errorMessage!!.contains("Utilities"))
-    assertTrue("Error message should explain references", errorMessage.contains("referenced by existing"))
-    assertTrue("Error message should mention debt items", errorMessage.contains("debt items"))
+    assertTrue("Error message should mention transaksi", errorMessage.contains("transaksi"))
+    assertTrue("Error message should mention pengingat", errorMessage.contains("pengingat"))
+    assertTrue("Error message should mention kewajiban", errorMessage.contains("kewajiban"))
 
     viewModel.clearError()
     advanceUntilIdle()
@@ -172,7 +173,7 @@ class CategoriesViewModelTest {
     viewModel.add(name = "New Category", type = TransactionType.EXPENSE, color = 0xFF123456)
     advanceUntilIdle()
 
-    assertEquals("Failed to add category 'New Category'.", viewModel.uiState.value.errorMessage)
+    assertEquals("Gagal menambahkan kategori 'New Category'.", viewModel.uiState.value.errorMessage)
     collectJob.cancel()
   }
 
@@ -193,7 +194,7 @@ class CategoriesViewModelTest {
     viewModel.update(category)
     advanceUntilIdle()
 
-    assertEquals("Failed to update category 'Food'.", viewModel.uiState.value.errorMessage)
+    assertEquals("Gagal memperbarui kategori 'Food'.", viewModel.uiState.value.errorMessage)
     collectJob.cancel()
   }
 
@@ -217,5 +218,40 @@ class CategoriesViewModelTest {
 
     val editingExpenseNames = sameTypeNames(state, TransactionType.EXPENSE, excludeId = 1L)
     assertEquals(setOf("dining"), editingExpenseNames)
+  }
+
+  @Test
+  fun add_persistsChosenIconAndDefaultsToCategoryIcon() = runTest(testDispatcher) {
+    val inserted = mutableListOf<Category>()
+    val dao = object : TestCategoryDao() {
+      override suspend fun insert(category: Category): Long {
+        inserted.add(category)
+        return inserted.size.toLong()
+      }
+    }
+    val viewModel = CategoriesViewModel(categoryDao = dao)
+    val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      viewModel.uiState.collect {}
+    }
+    advanceUntilIdle()
+
+    viewModel.add(
+      name = "Makan Siang",
+      type = TransactionType.EXPENSE,
+      color = 0xFF1B5543,
+      icon = "restaurant"
+    )
+    viewModel.add(
+      name = "Lainnya",
+      type = TransactionType.EXPENSE,
+      color = 0xFF276A54
+    )
+    advanceUntilIdle()
+
+    assertEquals(2, inserted.size)
+    assertEquals("restaurant", inserted[0].icon)
+    assertEquals("category", inserted[1].icon)
+
+    collectJob.cancel()
   }
 }

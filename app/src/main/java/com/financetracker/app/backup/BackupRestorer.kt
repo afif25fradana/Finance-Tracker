@@ -42,7 +42,7 @@ class BackupRestorer(
       throw e
     } catch (e: Exception) {
       runCatching { Log.w("BackupRestorer", "Database restore failed", e) }
-      return BackupResult.Invalid("database", "The restore could not be completed.")
+      return BackupResult.Invalid("database", "Pemulihan data tidak dapat diselesaikan.")
     }
 
     val cancelFailed = runCatching { cancelReminders(existingRecurringIds) }
@@ -59,7 +59,7 @@ class BackupRestorer(
       .isFailure
 
     val warning = if (cancelFailed || rescheduleFailed) {
-      "Reminder alarms could not be updated."
+      "Alarm pengingat tidak dapat diperbarui."
     } else {
       null
     }

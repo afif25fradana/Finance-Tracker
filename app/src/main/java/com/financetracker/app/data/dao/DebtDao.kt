@@ -38,6 +38,14 @@ abstract class DebtDao {
   @Delete
   abstract suspend fun delete(item: DebtItem)
 
+  @RoomTransaction
+  open suspend fun deleteUnpaidById(id: Long): Int {
+    val item = getByIdOnce(id) ?: return 0
+    if (item.status != DebtStatus.UNPAID) return 0
+    delete(item)
+    return 1
+  }
+
   @Query("UPDATE debt_items SET categoryId = :newCategoryId WHERE categoryId = :oldCategoryId")
   abstract suspend fun reassignCategory(oldCategoryId: Long, newCategoryId: Long): Int
 

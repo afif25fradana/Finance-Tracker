@@ -99,7 +99,7 @@ class ReminderReceiver @JvmOverloads constructor(
     if (canPostNotifications(context)) {
       ReminderScheduler.ensureChannel(context)
       val category = db.categoryDao().getByIdOnce(item.categoryId)
-      val categoryName = category?.name ?: "Reminder"
+      val categoryName = category?.name ?: "Pengingat"
       val contentIntent = PendingIntent.getActivity(
         context,
         itemId.toInt(),
@@ -109,7 +109,7 @@ class ReminderReceiver @JvmOverloads constructor(
       val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle("$categoryName · ${formatRupiah(item.amount)}")
-        .setContentText("Due today. Tap to log it manually — nothing was auto-added.")
+        .setContentText("Jatuh tempo hari ini. Ketuk untuk mencatat secara manual.")
         .setContentIntent(contentIntent)
         .setAutoCancel(true)
         .build()

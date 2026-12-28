@@ -56,4 +56,13 @@ class RecurringFrequencyTest {
 
     assertEquals("2026-06-01", iso(next))
   }
+
+  @Test
+  fun labels_areLocalizedInIndonesianWhileEnumNamesStayWireLocked() {
+    assertEquals("Harian", RecurringFrequency.DAILY.label)
+    assertEquals("Mingguan", RecurringFrequency.WEEKLY.label)
+    assertEquals("Bulanan", RecurringFrequency.MONTHLY.label)
+    assertEquals("Tahunan", RecurringFrequency.YEARLY.label)
+    assertEquals(listOf("DAILY", "WEEKLY", "MONTHLY", "YEARLY"), RecurringFrequency.entries.map { it.name })
+  }
 }

@@ -32,9 +32,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+data class BackupTableCounts(
+  val categories: Int = 0,
+  val transactions: Int = 0,
+  val recurringItems: Int = 0,
+  val debtItems: Int = 0
+)
+
 data class BackupRestoreUiState(
   val isWorking: Boolean = false,
   val pendingRestore: BackupFile? = null,
+  val tableCounts: BackupTableCounts = BackupTableCounts(),
   val message: String? = null,
   val isError: Boolean = false
 )
@@ -75,8 +83,6 @@ class BackupRestoreViewModel(
     private const val KEY_IS_ERROR = "backup_is_error"
   }
 
-  
-
   private val _uiState = MutableStateFlow(
     BackupRestoreUiState(
       message = savedStateHandle?.get<String>(KEY_MESSAGE),
@@ -87,6 +93,26 @@ class BackupRestoreViewModel(
 
   fun suggestedFileName(): String =
     "FinanceTrack_Backup_${LocalDateTime.now().format(FILE_NAME_FORMATTER)}.json"
+
+  fun refreshCounts() {
+    viewModelScope.launch {
+      try {
+        val counts = withContext(ioDispatcher) {
+          BackupTableCounts(
+            categories = backupDao.getAllCategoriesOnce().size,
+            transactions = backupDao.getAllTransactionsOnce().size,
+            recurringItems = backupDao.getAllRecurringOnce().size,
+            debtItems = backupDao.getAllDebtItemsOnce().size
+          )
+        }
+        _uiState.update { it.copy(tableCounts = counts) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        runCatching { Log.w("BackupRestoreViewModel", "Failed to load table counts", e) }
+      }
+    }
+  }
 
   private class UserFacingBackupException(message: String) : IllegalStateException(message)
 
@@ -110,13 +136,19 @@ class BackupRestoreViewModel(
         )
         withContext(ioDispatcher) {
           openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-            ?: throw UserFacingBackupException("Could not open the selected file for writing.")
+            ?: throw UserFacingBackupException("Tidak dapat membuka file tujuan untuk menulis.")
         }
-        val msg = "Backup created: ${transactions.size} transaction(s)."
+        val msg = "Cadangan dibuat: ${transactions.size} transaksi."
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, false)
         _uiState.update {
           it.copy(
+            tableCounts = BackupTableCounts(
+              categories = categories.size,
+              transactions = transactions.size,
+              recurringItems = recurring.size,
+              debtItems = debts.size
+            ),
             message = msg,
             isError = false
           )
@@ -126,9 +158,9 @@ class BackupRestoreViewModel(
       } catch (e: Exception) {
         runCatching { Log.w("BackupRestoreViewModel", "Backup creation failed", e) }
         val msg = if (e is UserFacingBackupException) {
-          e.message!!
+          e.message ?: "Gagal membuat cadangan. Tidak dapat menulis file."
         } else {
-          "Backup failed. Could not write backup file."
+          "Gagal membuat cadangan. Tidak dapat menulis file."
         }
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, true)
@@ -154,7 +186,9 @@ class BackupRestoreViewModel(
                 val r = stream.read()
                 if (r != -1) {
                   total++
-                  if (total > MAX_BACKUP_BYTES) throw UserFacingBackupException("Selected file exceeds maximum backup size of 10 MB.")
+                  if (total > MAX_BACKUP_BYTES) {
+                    throw UserFacingBackupException("Ukuran file melebihi batas maksimum cadangan 10 MB.")
+                  }
                 }
                 return r
               }
@@ -162,13 +196,15 @@ class BackupRestoreViewModel(
                 val r = stream.read(b, off, len)
                 if (r != -1) {
                   total += r
-                  if (total > MAX_BACKUP_BYTES) throw UserFacingBackupException("Selected file exceeds maximum backup size of 10 MB.")
+                  if (total > MAX_BACKUP_BYTES) {
+                    throw UserFacingBackupException("Ukuran file melebihi batas maksimum cadangan 10 MB.")
+                  }
                 }
                 return r
               }
             }
             restorer.validateFromStream(boundedStream)
-          } ?: throw UserFacingBackupException("Could not open the selected file.")
+          } ?: throw UserFacingBackupException("Tidak dapat membuka file yang dipilih.")
         }
         when (result) {
           is BackupResult.Valid ->
@@ -185,9 +221,9 @@ class BackupRestoreViewModel(
       } catch (e: Exception) {
         runCatching { Log.w("BackupRestoreViewModel", "Failed to read restore file", e) }
         val msg = if (e is UserFacingBackupException) {
-          e.message!!
+          e.message ?: "Tidak dapat membaca file: file tidak valid atau rusak."
         } else {
-          "Could not read the file: Invalid or unreadable file."
+          "Tidak dapat membaca file: file tidak valid atau rusak."
         }
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, true)
@@ -208,12 +244,18 @@ class BackupRestoreViewModel(
       try {
         when (val result = withContext(ioDispatcher + NonCancellable) { restorer.restore(file) }) {
           is BackupResult.Valid -> {
-            val baseMsg = "Restore completed. ${file.transactions.size} transactions restored."
-            val msg = if (result.warning != null) "$baseMsg Warning: ${result.warning}" else baseMsg
+            val baseMsg = "Pemulihan selesai. ${file.transactions.size} transaksi dipulihkan."
+            val msg = if (result.warning != null) "$baseMsg Peringatan: ${result.warning}" else baseMsg
             savedStateHandle?.set(KEY_MESSAGE, msg)
             savedStateHandle?.set(KEY_IS_ERROR, false)
             _uiState.update {
               it.copy(
+                tableCounts = BackupTableCounts(
+                  categories = file.categories.size,
+                  transactions = file.transactions.size,
+                  recurringItems = file.recurringItems.size,
+                  debtItems = file.debtItems.size
+                ),
                 message = msg,
                 isError = false
               )
@@ -230,7 +272,7 @@ class BackupRestoreViewModel(
         throw e
       } catch (e: Exception) {
         runCatching { Log.w("BackupRestoreViewModel", "Restore failed", e) }
-        val msg = "The restore could not be completed."
+        val msg = "Pemulihan data tidak dapat diselesaikan."
         savedStateHandle?.set(KEY_MESSAGE, msg)
         savedStateHandle?.set(KEY_IS_ERROR, true)
         _uiState.update { it.copy(message = msg, isError = true) }

@@ -110,13 +110,13 @@ private data class SeedCategory(
 )
 
 private val DEFAULT_CATEGORIES = listOf(
-  SeedCategory("Salary & Income", TransactionType.INCOME, 0xFF1B5543, "payments"),
-  SeedCategory("Rent & Housing", TransactionType.EXPENSE, 0xFF4245B3, "home"),
-  SeedCategory("Groceries", TransactionType.EXPENSE, 0xFF276A54, "shopping_cart"),
-  SeedCategory("Dining & Cafes", TransactionType.EXPENSE, 0xFFA5384B, "restaurant"),
-  SeedCategory("Transport & Fuel", TransactionType.EXPENSE, 0xFF8B682D, "directions_car"),
-  SeedCategory("Entertainment", TransactionType.EXPENSE, 0xFF793CB3, "movie"),
-  SeedCategory("Bills & Utilities", TransactionType.EXPENSE, 0xFF266B77, "bolt"),
-  SeedCategory("Tech & Subs", TransactionType.EXPENSE, 0xFF3761A5, "devices"),
-  SeedCategory("Health & Wellness", TransactionType.EXPENSE, 0xFFA03D6E, "medical_services")
+  SeedCategory("Gaji & Pendapatan", TransactionType.INCOME, 0xFF1B5543, "payments"),
+  SeedCategory("Tempat Tinggal", TransactionType.EXPENSE, 0xFF4245B3, "home"),
+  SeedCategory("Belanja Harian", TransactionType.EXPENSE, 0xFF276A54, "shopping_cart"),
+  SeedCategory("Makan & Minum", TransactionType.EXPENSE, 0xFFA5384B, "restaurant"),
+  SeedCategory("Transportasi", TransactionType.EXPENSE, 0xFF8B682D, "directions_car"),
+  SeedCategory("Hiburan", TransactionType.EXPENSE, 0xFF793CB3, "movie"),
+  SeedCategory("Tagihan & Utilitas", TransactionType.EXPENSE, 0xFF266B77, "bolt"),
+  SeedCategory("Teknologi & Langganan", TransactionType.EXPENSE, 0xFF3761A5, "devices"),
+  SeedCategory("Kesehatan", TransactionType.EXPENSE, 0xFFA03D6E, "medical_services")
 )

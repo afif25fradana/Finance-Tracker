@@ -22,7 +22,7 @@ object ReminderScheduler {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val channel = NotificationChannel(
       CHANNEL_ID,
-      "Recurring reminders",
+      "Pengingat rutin",
       NotificationManager.IMPORTANCE_DEFAULT
     )
     manager.createNotificationChannel(channel)

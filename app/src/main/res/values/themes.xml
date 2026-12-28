@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.FinanceTracker" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.FinanceTracker" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F7F2</item>
+    </style>
 </resources>
-

@@ -307,7 +307,7 @@ class BackupRestorerTest {
     assertTrue(result is BackupResult.Invalid)
     val invalid = result as BackupResult.Invalid
     assertEquals("database", invalid.field)
-    assertEquals("The restore could not be completed.", invalid.reason)
+    assertEquals("Pemulihan data tidak dapat diselesaikan.", invalid.reason)
   }
 
   @Test

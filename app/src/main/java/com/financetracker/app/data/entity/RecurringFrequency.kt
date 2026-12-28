@@ -3,10 +3,10 @@ package com.financetracker.app.data.entity
 import java.time.LocalDate
 
 enum class RecurringFrequency(val label: String) {
-  DAILY("Daily"),
-  WEEKLY("Weekly"),
-  MONTHLY("Monthly"),
-  YEARLY("Yearly");
+  DAILY("Harian"),
+  WEEKLY("Mingguan"),
+  MONTHLY("Bulanan"),
+  YEARLY("Tahunan");
 
   /** Next occurrence strictly after [fromEpochDay], skipping any date <= today. */
   fun nextDueEpochDay(fromEpochDay: Long, todayEpochDay: Long): Long {

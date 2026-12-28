@@ -2,7 +2,6 @@ package com.financetracker.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -26,15 +25,15 @@ class CategoriesInstrumentationTest {
   val composeTestRule = createAndroidComposeRule<MainActivity>()
 
   private val expectedDefaultCategories = listOf(
-    "Rent & Housing",
-    "Groceries",
-    "Dining & Cafes",
-    "Transport & Fuel",
-    "Entertainment",
-    "Bills & Utilities",
-    "Tech & Subs",
-    "Health & Wellness",
-    "Salary & Income"
+    "Belanja Harian",
+    "Hiburan",
+    "Kesehatan",
+    "Makan & Minum",
+    "Tagihan & Utilitas",
+    "Teknologi & Langganan",
+    "Tempat Tinggal",
+    "Transportasi",
+    "Gaji & Pendapatan"
   )
 
   @Test
@@ -50,19 +49,19 @@ class CategoriesInstrumentationTest {
       composeTestRule.onNodeWithText(name).performScrollTo().assertIsDisplayed()
     }
 
-    composeTestRule.onNodeWithText("Add Category").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Tambah").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("New Category").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Kategori baru").assertIsDisplayed()
 
-    composeTestRule.onNode(hasSetTextAction()).performTextInput("Freelance Consulting")
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNode(hasText("Income") and hasClickAction()).performClick()
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("Konsultasi Freelance")
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Save").performClick()
+    composeTestRule.onNode(hasText("Pemasukan") and hasClickAction()).performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Freelance Consulting").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Simpan").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Konsultasi Freelance").performScrollTo().assertIsDisplayed()
   }
 }

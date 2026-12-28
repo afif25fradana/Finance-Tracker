@@ -87,4 +87,34 @@ class FormatTest {
     assertEquals(0, emptyMap.originalToTransformed(0))
     assertEquals(0, emptyMap.transformedToOriginal(0))
   }
+
+  @Test
+  fun indonesianDateFormatters_formatDisplayMonthAndShortMonth() {
+    val dec18 = LocalDate.of(2026, 12, 18).toEpochDay()
+    val aug5 = LocalDate.of(2026, 8, 5).toEpochDay()
+
+    assertEquals("18 Des 2026", epochDayToDisplay(dec18))
+    assertEquals("Desember 2026", epochDayToMonthLabel(dec18))
+    assertEquals("Des", epochDayToShortMonth(dec18))
+
+    assertEquals("5 Agu 2026", epochDayToDisplay(aug5))
+    assertEquals("Agustus 2026", epochDayToMonthLabel(aug5))
+    assertEquals("Agu", epochDayToShortMonth(aug5))
+  }
+
+  @Test
+  fun formatRupiah_and_formatRupiahCompact_coverAllScales() {
+    assertEquals("Rp0", formatRupiah(0L))
+    assertEquals("Rp1.250.000", formatRupiah(1_250_000L))
+    assertEquals("-Rp50.000", formatRupiah(-50_000L))
+
+    assertEquals("0", formatRupiahCompact(0L))
+    assertEquals("750", formatRupiahCompact(750L))
+    assertEquals("500rb", formatRupiahCompact(500_000L))
+    assertEquals("12,5rb", formatRupiahCompact(12_500L))
+    assertEquals("1jt", formatRupiahCompact(1_000_000L))
+    assertEquals("1,5jt", formatRupiahCompact(1_500_000L))
+    assertEquals("-2,3jt", formatRupiahCompact(-2_300_000L))
+    assertEquals("1,2M", formatRupiahCompact(1_200_000_000L))
+  }
 }
